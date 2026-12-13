@@ -7,6 +7,7 @@ export interface Member {
   name: string;
   email: string;
   phone: string;
+  user_id: number | null;
   created_at: Date;
 }
 

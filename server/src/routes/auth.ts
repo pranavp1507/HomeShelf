@@ -49,8 +49,8 @@ router.post('/register',
 
       // Also create a corresponding member entry
       await client.query(
-        'INSERT INTO members (name, email) VALUES ($1, $2)',
-        [newUser.username, `${newUser.username}@library.app`]
+        'INSERT INTO members (name, email, user_id) VALUES ($1, $2, $3)',
+        [newUser.username, `${newUser.username}@library.app`, newUser.id]
       );
 
       await client.query('COMMIT');

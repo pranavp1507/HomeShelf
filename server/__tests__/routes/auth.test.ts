@@ -110,6 +110,7 @@ describe('Authentication Routes', () => {
         name VARCHAR(255) NOT NULL,
         email VARCHAR(255) UNIQUE NOT NULL,
         phone VARCHAR(20),
+        user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       )
     `);
@@ -189,6 +190,7 @@ describe('Authentication Routes', () => {
       ]);
       expect(rows.length).toBe(1);
       expect(rows[0].name).toBe('testuser');
+      expect(rows[0].user_id).toEqual(expect.any(Number));
     });
 
     it('should default to member role if not specified', async () => {

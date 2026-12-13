@@ -129,6 +129,17 @@ router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: R
   const conditions: string[] = [];
   let paramIndex = 1;
 
+  if (req.user!.role !== 'admin') {
+    const { rows: own } = await query<{ id: number }>('SELECT id FROM members WHERE user_id = $1', [req.user!.userId]);
+    if (own.length === 0) {
+      res.json({ data: [], pagination: { page: pageNum, limit: limitNum, total: 0, totalPages: 0 } });
+      return;
+    }
+    conditions.push(`loans.member_id = $${paramIndex}`);
+    params.push(own[0].id);
+    paramIndex++;
+  }
+
   // Status filter (active, returned, overdue)
   if (status === 'active') {
     conditions.push('loans.return_date IS NULL');

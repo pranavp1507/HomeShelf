@@ -9,6 +9,7 @@ import { query, pool } from '../db';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
 import { validateMember, validatePagination } from '../middleware/validation';
 import { csvUpload } from '../utils/fileUpload';
+import * as authUtils from '../utils/authUtils';
 import { AuthRequest } from '../types/express';
 import { Member, MemberQueryParams } from '../types/member';
 
@@ -19,7 +20,7 @@ interface CountResult {
 }
 
 // Get all members with pagination and search
-router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.get('/', authUtils.checkAdmin, validatePagination, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { sortBy, sortOrder, page, limit, search } = req.query as MemberQueryParams;
 
   // Pagination parameters
@@ -72,7 +73,7 @@ router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: R
 }));
 
 // Get a specific member by ID
-router.get('/:id', asyncHandler(async (req: AuthRequest, res: Response) => {
+router.get('/:id', authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
 
   const { rows } = await query<Member>('SELECT * FROM members WHERE id = $1', [id]);
