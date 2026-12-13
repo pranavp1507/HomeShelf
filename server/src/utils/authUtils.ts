@@ -33,7 +33,7 @@ export async function comparePasswords(
  * Generates a JSON Web Token.
  */
 export function generateToken(payload: Omit<JwtPayload, 'iat' | 'exp'>): string {
-  return jwt.sign(payload, config.jwtSecret, { expiresIn: '1h' });
+  return jwt.sign(payload, config.jwtSecret, { expiresIn: config.jwtExpiresIn as jwt.SignOptions['expiresIn'] });
 }
 
 /**

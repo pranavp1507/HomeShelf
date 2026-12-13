@@ -16,6 +16,7 @@ export interface Config {
 
   // Authentication
   jwtSecret: string;
+  jwtExpiresIn: string;
 
   // CORS
   clientUrl: string;
@@ -53,7 +54,8 @@ const config: Config = {
   databaseUrl: process.env.DATABASE_URL || 'postgres://user:password@localhost:5432/library',
 
   // Authentication
-  jwtSecret: process.env.JWT_SECRET || 'default-jwt-secret-change-in-production',
+  jwtSecret: process.env.JWT_SECRET || '',
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
 
   // CORS
   clientUrl: process.env.CLIENT_URL || 'http://localhost:3000',
@@ -82,13 +84,14 @@ const config: Config = {
   libraryLogo: process.env.LIBRARY_LOGO
 };
 
-// Validate required configuration
-if (!config.jwtSecret || config.jwtSecret === 'default-jwt-secret-change-in-production') {
-  console.warn('WARNING: JWT_SECRET is not set or using default value. Please set a secure JWT_SECRET in production.');
-}
-
 if (!config.databaseUrl) {
   throw new Error('DATABASE_URL is required but not set in environment variables');
+}
+
+export function assertSecureConfig(c: Pick<Config, 'jwtSecret' | 'nodeEnv'>): string | null {
+  if (!c.jwtSecret) return 'JWT_SECRET is not set';
+  if (c.nodeEnv === 'production' && c.jwtSecret.length < 32) return 'JWT_SECRET must be at least 32 characters in production';
+  return null;
 }
 
 export default config;

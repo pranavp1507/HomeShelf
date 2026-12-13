@@ -1,7 +1,13 @@
 import { schedule } from 'node-cron';
 import { query, pool } from './db';
-import config from './config';
+import config, { assertSecureConfig } from './config';
 import { createApp } from './app';
+
+const configError = assertSecureConfig(config);
+if (configError) {
+  console.error(`FATAL: ${configError}`);
+  process.exit(1);
+}
 
 interface OverdueLoanResult {
   loan_id: number;
@@ -41,8 +47,6 @@ const checkOverdueLoans = async (): Promise<void> => {
     console.error('[OVERDUE REMINDER ERROR]', err.stack);
   }
 };
-
-// (startup secret check added in Task 2)
 
 const app = createApp();
 app.listen(config.port, async () => {
