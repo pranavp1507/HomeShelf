@@ -14,6 +14,9 @@ import { newDb, IMemoryDb } from 'pg-mem';
 import authRoutes from '../../src/routes/auth';
 import { errorHandler } from '../../src/middleware/errorHandler';
 import { hashPassword, generateToken, comparePasswords } from '../../src/utils/authUtils';
+import { sendMail } from '../../src/utils/mailer';
+
+jest.mock('../../src/utils/mailer', () => ({ sendMail: jest.fn(async () => true), mailEnabled: () => true }));
 
 // Create in-memory database for testing
 let memDb: IMemoryDb;
@@ -464,6 +467,23 @@ describe('Authentication Routes', () => {
 
       expect(diffMinutes).toBeGreaterThan(55);
       expect(diffMinutes).toBeLessThan(65);
+    });
+
+    it('emails a reset link to the linked member, never returning the token outside development', async () => {
+      (sendMail as jest.Mock).mockClear();
+      const { rows } = await query("SELECT id FROM users WHERE username = 'testuser'");
+      await query('INSERT INTO members (name, email, user_id) VALUES ($1, $2, $3)', ['T', 'bob@real.io', rows[0].id]);
+      const res = await request(app).post('/api/auth/forgot-password').send({ username: 'testuser' }).expect(200);
+      expect(sendMail).toHaveBeenCalledWith('bob@real.io', expect.any(String), expect.stringMatching(/reset-password\?token=[0-9a-f]{64}/));
+      expect(res.body.resetToken).toBeUndefined(); // NODE_ENV=test
+    });
+
+    it('does not email placeholder addresses', async () => {
+      (sendMail as jest.Mock).mockClear();
+      const { rows } = await query("SELECT id FROM users WHERE username = 'testuser'");
+      await query('INSERT INTO members (name, email, user_id) VALUES ($1, $2, $3)', ['T', 'bob@library.app', rows[0].id]);
+      await request(app).post('/api/auth/forgot-password').send({ username: 'testuser' }).expect(200);
+      expect(sendMail).not.toHaveBeenCalled();
     });
 
     it('should return success even for non-existent user (prevent enumeration)', async () => {

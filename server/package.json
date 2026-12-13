@@ -36,6 +36,7 @@
     "multer": "^2.0.2",
     "node-cron": "^3.0.3",
     "node-pg-migrate": "^8.0.3",
+    "nodemailer": "^10.6.7",
     "pg": "^8.16.3",
     "uuid": "^9.0.1",
     "xss": "^1.0.15"
@@ -51,6 +52,7 @@
     "@types/nock": "^11.1.0",
     "@types/node": "^24.10.1",
     "@types/node-cron": "^3.0.11",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.15.6",
     "@types/supertest": "^6.0.3",
     "@types/uuid": "9.0.8",

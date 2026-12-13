@@ -13,6 +13,7 @@ import { validateUser, MIN_PASSWORD_LENGTH } from '../middleware/validation';
 import { AuthRequest } from '../types/express';
 import { User, UserResponse, LoginRequest } from '../types/user';
 import config from '../config';
+import { sendMail } from '../utils/mailer';
 
 const router = express.Router();
 
@@ -144,9 +145,19 @@ router.post('/forgot-password', loginLimiter, asyncHandler(async (req: AuthReque
     [hashedToken, expiresAt, user.id]
   );
 
-  // NOTE: In production, you would send an email here with the reset link
-  // For development, we'll return the token in the response
-  // Example reset URL: http://localhost:3000/reset-password?token=RESET_TOKEN
+  // Email the link to the linked member (placeholder @library.app addresses are skipped).
+  // Not awaited: SMTP latency must not make existing and unknown usernames distinguishable.
+  const { rows: linked } = await query<{ email: string }>('SELECT email FROM members WHERE user_id = $1', [user.id]);
+  const email = linked[0]?.email;
+  if (email && !email.toLowerCase().endsWith('@library.app')) {
+    void sendMail(
+      email,
+      `${config.libraryName}: password reset`,
+      `Someone asked to reset the password for "${user.username}".\n\n` +
+      `Reset link (valid 1 hour):\n${config.clientUrl}/reset-password?token=${resetToken}\n\n` +
+      `If this wasn't you, ignore this email.`
+    );
+  }
 
   res.json({
     message: 'If a user with that username exists, a password reset link has been generated.',
