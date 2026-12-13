@@ -9,6 +9,7 @@ export interface Loan {
   borrow_date: Date;
   due_date: Date;
   return_date: Date | null;
+  reminded_at?: Date | null;
   created_at: Date;
 }
 
