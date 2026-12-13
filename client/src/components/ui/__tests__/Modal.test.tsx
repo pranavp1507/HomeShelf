@@ -147,11 +147,15 @@ describe('Modal Component', () => {
     expect(xIcon).toHaveClass('h-5', 'w-5');
   });
 
-  it('renders content in scrollable container', () => {
+  it('scrolls the whole modal overlay and pads the content', () => {
+    // Scrolling lives on the fixed overlay (so tall modals scroll as a unit), not on the content div.
     const { container } = render(<Modal {...defaultProps} />);
-    const contentContainer = container.querySelector('.overflow-y-auto');
-    expect(contentContainer).toBeInTheDocument();
-    expect(contentContainer).toHaveClass('p-6');
+    const overlay = container.querySelector('.overflow-y-auto');
+    expect(overlay).toBeInTheDocument();
+    expect(overlay).toHaveClass('fixed', 'inset-0');
+    const content = screen.getByText('Modal content').parentElement;
+    expect(content).toHaveClass('p-6');
+    expect(overlay).toContainElement(content);
   });
 
   it('has proper z-index for backdrop and modal', () => {

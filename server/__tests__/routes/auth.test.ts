@@ -63,30 +63,18 @@ describe('Authentication Routes', () => {
 
     // Initialize the query function to handle parameterized queries
     query = async (text: string, params?: any[]) => {
-      // For parameterized queries, we need to replace $1, $2, etc. with actual values
-      let queryText = text;
-      if (params && params.length > 0) {
-        // Replace in reverse order to avoid issues with numbered placeholders
-        for (let i = params.length - 1; i >= 0; i--) {
-          const param = params[i];
-          const placeholder = `\\$${i + 1}(?!\\d)`; // Match $N not followed by another digit
-          let value: string;
-          if (param === null) {
-            value = 'NULL';
-          } else if (typeof param === 'string') {
-            // Escape single quotes for SQL, and escape $ for regex replacement
-            value = `'${param.replace(/'/g, "''").replace(/\$/g, '$$$$')}'`;
-          } else if (typeof param === 'number') {
-            value = String(param);
-          } else if (param instanceof Date) {
-            value = `'${param.toISOString()}'`;
-          } else {
-            value = `'${JSON.stringify(param)}'`;
-          }
-          // Use regex to replace only the placeholder, not substrings in values
-          queryText = queryText.replace(new RegExp(placeholder, 'g'), value);
-        }
-      }
+      // Substitute $N placeholders in a single pass. A sequential per-parameter replace re-scans
+      // already-substituted values, so a bcrypt hash containing "$1x" got corrupted (flaky login test).
+      const literal = (param: any): string => {
+        if (param === null) return 'NULL';
+        if (typeof param === 'string') return `'${param.replace(/'/g, "''")}'`;
+        if (typeof param === 'number') return String(param);
+        if (param instanceof Date) return `'${param.toISOString()}'`;
+        return `'${JSON.stringify(param)}'`;
+      };
+      const queryText = params?.length
+        ? text.replace(/\$(\d+)/g, (m, n) => (Number(n) <= params.length ? literal(params[Number(n) - 1]) : m))
+        : text;
       return db.query(queryText);
     };
     queryFn = query;

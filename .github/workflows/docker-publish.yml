@@ -19,7 +19,37 @@ env:
   IMAGE_PREFIX: ${{ github.repository_owner }}
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: library_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/library_test
+      DATABASE_URL: postgres://postgres:test@localhost:5432/library_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Server tests
+        working-directory: server
+        run: pnpm install --frozen-lockfile && pnpm type-check && pnpm test && pnpm test:db
+      - name: Client tests
+        working-directory: client
+        run: pnpm install --frozen-lockfile && pnpm test:run && pnpm build
+
   build-and-push:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
