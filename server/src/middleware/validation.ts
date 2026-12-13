@@ -27,6 +27,11 @@ export const isValidISBN = (isbn: string): boolean => {
 };
 
 /**
+ * Normalize ISBN: strip hyphens/spaces and uppercase (ISBN-10 check digit X)
+ */
+export const normalizeIsbn = (isbn: string): string => isbn.replace(/[-\s]/g, '').toUpperCase();
+
+/**
  * Sanitize string input (trim and prevent XSS)
  * Enhanced with xss library for comprehensive protection against:
  * - Script injection
@@ -63,14 +68,15 @@ export const validateBook = (
     return next(new AppError('Author is required and must be a non-empty string', 400));
   }
 
-  if (isbn && !isValidISBN(isbn)) {
-    return next(new AppError('Invalid ISBN format. Must be ISBN-10 or ISBN-13', 400));
+  if (isbn) {
+    const clean = normalizeIsbn(String(isbn));
+    if (!isValidISBN(clean)) return next(new AppError('Invalid ISBN format. Must be ISBN-10 or ISBN-13', 400));
+    req.body.isbn = clean;
   }
 
   // Sanitize inputs
   req.body.title = sanitizeString(title);
   req.body.author = sanitizeString(author);
-  if (isbn) req.body.isbn = sanitizeString(isbn);
 
   next();
 };

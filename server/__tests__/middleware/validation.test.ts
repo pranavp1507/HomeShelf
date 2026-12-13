@@ -18,6 +18,7 @@ import { AuthRequest } from '../../src/types/express';
 import {
   isValidEmail,
   isValidISBN,
+  normalizeIsbn,
   sanitizeString,
   validateBook,
   validateMember,
@@ -658,5 +659,17 @@ describe('Validation Middleware', () => {
         })
       );
     });
+  });
+});
+
+describe('normalizeIsbn', () => {
+  it('strips hyphens/spaces and uppercases X', () => {
+    expect(normalizeIsbn(' 0-306-40615-x ')).toBe('030640615X');
+    expect(normalizeIsbn('978 0 306 40615 7')).toBe('9780306406157');
+  });
+  it('validateBook stores the normalized isbn', () => {
+    const req: any = { body: { title: 'T', author: 'A', isbn: '978-0-306-40615-7' } };
+    validateBook(req, {} as any, () => {});
+    expect(req.body.isbn).toBe('9780306406157');
   });
 });

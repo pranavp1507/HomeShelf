@@ -11,7 +11,7 @@ import { parse } from 'csv-parse/sync';
 import { query, pool } from '../db';
 import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
-import { validateBook, validatePagination } from '../middleware/validation';
+import { validateBook, validatePagination, normalizeIsbn, isValidISBN } from '../middleware/validation';
 import { coverUpload, csvUpload, uploadsDir, removeCover } from '../utils/fileUpload';
 import { downloadCover } from '../utils/coverDownload';
 import { AuthRequest } from '../types/express';
@@ -112,7 +112,7 @@ router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: R
 
 // ISBN lookup from Open Library and Google Books
 router.post('/lookup', asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { isbn } = req.body;
+  const isbn = normalizeIsbn(String(req.body.isbn || ''));
 
   if (!isbn) {
     throw new AppError('ISBN is required', 400);
@@ -358,11 +358,13 @@ router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: A
     } else if (src && LOCAL_COVER.test(src)) {
       cover = src;
     }
-    rows.push({
+    const row: Row = {
       line, title: String(title).trim(), author: String(author).trim(),
-      isbn: isbn ? String(isbn).trim() : null, description: description || null, cover, downloaded,
+      isbn: isbn ? normalizeIsbn(String(isbn)) : null, description: description || null, cover, downloaded,
       categories: typeof categories === 'string' ? categories.split(',').map((c: string) => c.trim()).filter(Boolean) : [],
-    });
+    };
+    if (row.isbn !== null && !isValidISBN(row.isbn)) { errors.push(`Row ${line}: Invalid ISBN (${isbn})`); continue; }
+    rows.push(row);
   }
 
   // 2. Insert, one savepoint per row.
