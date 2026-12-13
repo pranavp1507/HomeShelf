@@ -38,7 +38,7 @@ export interface Config {
 
   // Features
   overdueChecksEnabled: boolean;
-  overdueCheckInterval: number;
+  reminderCron: string;
 
   // Branding
   libraryName: string;
@@ -77,7 +77,7 @@ const config: Config = {
 
   // Features
   overdueChecksEnabled: process.env.ENABLE_OVERDUE_CHECKS !== 'false',
-  overdueCheckInterval: parseInt(process.env.OVERDUE_CHECK_INTERVAL || '60', 10),
+  reminderCron: process.env.REMINDER_CRON || '0 9 * * *',
 
   // Branding
   libraryName: process.env.LIBRARY_NAME || 'Library Management System',
