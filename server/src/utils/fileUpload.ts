@@ -56,3 +56,8 @@ export const csvUpload = multer({
     cb(new Error('Only CSV files are allowed!'));
   },
 });
+
+export function removeCover(coverPath?: string | null): void {
+  if (!coverPath) return;
+  fs.rm(path.join(uploadsDir, path.basename(coverPath)), { force: true }, () => {});
+}

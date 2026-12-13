@@ -7,13 +7,13 @@ import express, { Response, NextFunction } from 'express';
 import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
-import { v4 as uuidv4 } from 'uuid';
 import { parse } from 'csv-parse/sync';
 import { query, pool } from '../db';
 import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
 import { validateBook, validatePagination } from '../middleware/validation';
-import { coverUpload, csvUpload, uploadsDir } from '../utils/fileUpload';
+import { coverUpload, csvUpload, uploadsDir, removeCover } from '../utils/fileUpload';
+import { downloadCover } from '../utils/coverDownload';
 import { AuthRequest } from '../types/express';
 import { Book, BookWithCategories, BookQueryParams } from '../types/book';
 import config from '../config';
@@ -338,103 +338,72 @@ router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: A
     throw new AppError('CSV file is empty or contains no valid data rows', 400);
   }
 
-  const importedBooks: any[] = [];
+  const LOCAL_COVER = /^\/uploads\/[\w.-]+$/;
   const errors: string[] = [];
-  const client = await pool.connect();
+  type Row = { line: number; title: string; author: string; isbn: string | null; description: string | null;
+               cover: string | null; downloaded: boolean; categories: string[] };
+  const rows: Row[] = [];
 
+  // 1. Validate rows and download covers BEFORE opening a transaction.
+  for (const [index, record] of records.entries()) {
+    const line = index + 2; // CSV line number (header is line 1)
+    const { title, author, isbn, description, cover_image_path, cover_image_url, categories } = record;
+    if (!title || !author) { errors.push(`Row ${line}: Missing required field (title/author)`); continue; }
+    let cover: string | null = null;
+    let downloaded = false;
+    const src = cover_image_url || cover_image_path;
+    if (src && /^https?:\/\//i.test(src)) {
+      try { cover = await downloadCover(src); downloaded = true; }
+      catch (err) { errors.push(`Row ${line}: Cover download failed - ${(err as Error).message}`); }
+    } else if (src && LOCAL_COVER.test(src)) {
+      cover = src;
+    }
+    rows.push({
+      line, title: String(title).trim(), author: String(author).trim(),
+      isbn: isbn ? String(isbn).trim() : null, description: description || null, cover, downloaded,
+      categories: typeof categories === 'string' ? categories.split(',').map((c: string) => c.trim()).filter(Boolean) : [],
+    });
+  }
+
+  // 2. Insert, one savepoint per row.
+  const importedBooks: { id: number }[] = [];
+  const client = await pool.connect();
   try {
     await client.query('BEGIN');
-
-    for (const [index, record] of records.entries()) {
-      const { title, author, isbn, cover_image_path, cover_image_url, categories } = record;
-
-      if (!title || !author) {
-        errors.push(`Row ${index + 1}: Missing required field (title/author)`);
-        continue;
-      }
-
-      let finalCoverPath: string | null = cover_image_path || null;
-
-      // If cover_image_url is provided, download it
-      const coverUrl = cover_image_url || cover_image_path;
-      if (coverUrl && /^https?:\/\/.+/i.test(coverUrl)) {
-        try {
-          const imageResponse = await axios.get(coverUrl, {
-            responseType: 'arraybuffer',
-            timeout: 10000, // 10 second timeout
-          });
-
-          const fileExt = path.extname(new URL(coverUrl).pathname) || '.jpg';
-          finalCoverPath = `/uploads/${uuidv4()}${fileExt}`;
-          const savePath = path.join(uploadsDir, path.basename(finalCoverPath));
-
-          fs.writeFileSync(savePath, imageResponse.data);
-        } catch (err) {
-          errors.push(`Row ${index + 1}: Failed to download cover image from URL - ${err instanceof Error ? err.message : 'Unknown error'}`);
-          finalCoverPath = null;
-        }
-      }
-
-      // Try inserting book record
+    for (const r of rows) {
+      await client.query('SAVEPOINT row');
       try {
         const result = await client.query<{ id: number }>(
-          `INSERT INTO books (title, author, isbn, cover_image_path)
-          VALUES ($1, $2, $3, $4)
-          ON CONFLICT (isbn) DO NOTHING
-          RETURNING id`,
-          [title.trim(), author.trim(), isbn || null, finalCoverPath]
+          `INSERT INTO books (title, author, isbn, description, cover_image_path)
+           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (isbn) DO NOTHING RETURNING id`,
+          [r.title, r.author, r.isbn, r.description, r.cover]
         );
-
-        if (result.rows.length) {
-          const bookId = result.rows[0].id;
-          importedBooks.push(result.rows[0]);
-
-          // Handle categories if provided (comma-separated)
-          if (categories && typeof categories === 'string' && categories.trim()) {
-            const categoryNames = categories.split(',').map((c: string) => c.trim()).filter(Boolean);
-
-            for (const categoryName of categoryNames) {
-              try {
-                // Get or create category
-                let categoryId: number;
-                const existingCategory = await client.query<{ id: number }>(
-                  'SELECT id FROM categories WHERE LOWER(name) = LOWER($1)',
-                  [categoryName]
-                );
-
-                if (existingCategory.rows.length > 0) {
-                  categoryId = existingCategory.rows[0].id;
-                } else {
-                  // Create new category
-                  const newCategory = await client.query<{ id: number }>(
-                    'INSERT INTO categories (name) VALUES ($1) RETURNING id',
-                    [categoryName]
-                  );
-                  categoryId = newCategory.rows[0].id;
-                }
-
-                // Associate category with book
-                await client.query(
-                  'INSERT INTO book_categories (book_id, category_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-                  [bookId, categoryId]
-                );
-              } catch (catErr: any) {
-                errors.push(`Row ${index + 1}: Failed to add category '${categoryName}' - ${catErr.message}`);
-              }
-            }
-          }
-        } else {
-          errors.push(`Row ${index + 1}: Duplicate ISBN (${isbn})`);
+        if (result.rows.length === 0) {
+          await client.query('ROLLBACK TO SAVEPOINT row');
+          errors.push(`Row ${r.line}: Duplicate ISBN (${r.isbn})`);
+          if (r.downloaded) removeCover(r.cover);
+          continue;
         }
+        const bookId = result.rows[0].id;
+        for (const name of r.categories) {
+          const existing = await client.query<{ id: number }>('SELECT id FROM categories WHERE LOWER(name) = LOWER($1)', [name]);
+          const categoryId = existing.rows[0]?.id
+            ?? (await client.query<{ id: number }>('INSERT INTO categories (name) VALUES ($1) RETURNING id', [name])).rows[0].id;
+          await client.query('INSERT INTO book_categories (book_id, category_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [bookId, categoryId]);
+        }
+        await client.query('RELEASE SAVEPOINT row');
+        importedBooks.push({ id: bookId });
       } catch (err: any) {
-        errors.push(`Row ${index + 1} insert failed: ${err.message}`);
+        await client.query('ROLLBACK TO SAVEPOINT row');
+        errors.push(`Row ${r.line}: ${err.message}`);
+        if (r.downloaded) removeCover(r.cover);
       }
     }
-
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
-    throw new AppError('Import failed. Transaction aborted.', 500);
+    rows.filter(r => r.downloaded).forEach(r => removeCover(r.cover));
+    throw err;
   } finally {
     client.release();
   }

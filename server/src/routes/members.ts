@@ -193,24 +193,23 @@ router.post('/bulk-import',
           continue;
         }
 
-        // Check for duplicate email
-        const { rows: existingMembers } = await client.query<{ id: number }>(
-          'SELECT id FROM members WHERE LOWER(email) = LOWER($1)',
-          [email]
-        );
-
-        if (existingMembers.length > 0) {
-          errors.push(`Row ${index + 2}: Member with email ${email} already exists`);
-          continue;
+        await client.query('SAVEPOINT row');
+        try {
+          const { rows: existingMembers } = await client.query<{ id: number }>(
+            'SELECT id FROM members WHERE LOWER(email) = LOWER($1)', [email]);
+          if (existingMembers.length > 0) {
+            await client.query('ROLLBACK TO SAVEPOINT row');
+            errors.push(`Row ${index + 2}: Member with email ${email} already exists`);
+            continue;
+          }
+          const { rows } = await client.query<Member>(
+            'INSERT INTO members (name, email, phone) VALUES ($1, $2, $3) RETURNING *', [name, email, phone || null]);
+          await client.query('RELEASE SAVEPOINT row');
+          importedMembers.push(rows[0]);
+        } catch (err: any) {
+          await client.query('ROLLBACK TO SAVEPOINT row');
+          errors.push(`Row ${index + 2}: ${err.message}`);
         }
-
-        // Insert member
-        const { rows } = await client.query<Member>(
-          'INSERT INTO members (name, email, phone) VALUES ($1, $2, $3) RETURNING *',
-          [name, email, phone || null]
-        );
-
-        importedMembers.push(rows[0]);
       }
 
       await client.query('COMMIT');
