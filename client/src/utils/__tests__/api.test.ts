@@ -14,6 +14,15 @@ describe('apiFetch', () => {
     expect(localStorage.getItem('token')).toBe('t');
   });
 
+  it('sends the stored token when the caller sets no Authorization', async () => {
+    const f = vi.fn<(u: string, o?: RequestInit) => Promise<Response>>(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    await apiFetch('/x');
+    expect((f.mock.calls[0][1]!.headers as Record<string, string>).Authorization).toBe('Bearer t');
+    await apiFetch('/x', { headers: { Authorization: 'Bearer other' } });
+    expect((f.mock.calls[1][1]!.headers as Record<string, string>).Authorization).toBe('Bearer other');
+  });
+
   it('logs out on 401', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
     await expect(apiFetch('/x')).rejects.toThrow(/Session expired/);
