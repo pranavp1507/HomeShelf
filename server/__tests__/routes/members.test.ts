@@ -488,7 +488,9 @@ describe('Members Routes', () => {
     });
 
     it('should return 404 for nonexistent member', async () => {
-      mockQuery.mockImplementationOnce(() => Promise.resolve({ rows: [], rowCount: 0 }));
+      mockQuery
+        .mockImplementationOnce(() => Promise.resolve({ rows: [] })) // active-loan check
+        .mockImplementationOnce(() => Promise.resolve({ rows: [], rowCount: 0 })); // DELETE
 
       const response = await request(app)
         .delete('/api/members/999')
@@ -503,6 +505,25 @@ describe('Members Routes', () => {
         .delete('/api/members/2')
         .set('Authorization', `Bearer ${memberToken}`)
         .expect(403);
+    });
+  });
+
+  describe('DELETE /api/members/:id with active loans', () => {
+    let defaultImpl: any;
+    beforeEach(() => { defaultImpl = mockQuery.getMockImplementation(); });
+    afterEach(() => { mockQuery.mockImplementation(defaultImpl); });
+
+    it('DELETE member with active loan -> 409 and no delete', async () => {
+      const sqls: string[] = [];
+      mockQuery.mockImplementation(async (text: string) => {
+        sqls.push(text);
+        if (text.includes('return_date IS NULL')) return { rows: [{ id: 3, title: 'Dune' }], rowCount: 1 };
+        return { rows: [], rowCount: 1 };
+      });
+      const res = await request(app).delete('/api/members/1').set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/Dune/);
+      expect(sqls.some(s => s.startsWith('DELETE FROM members'))).toBe(false);
     });
   });
 

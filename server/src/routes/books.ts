@@ -285,6 +285,11 @@ router.delete('/:id', asyncHandler(async (req: AuthRequest, res: Response) => {
     throw new AppError('Book not found', 404);
   }
 
+  const { rows: active } = await query<{ name: string }>(
+    `SELECT m.name FROM loans l JOIN members m ON m.id = l.member_id
+     WHERE l.book_id = $1 AND l.return_date IS NULL`, [id]);
+  if (active.length) throw new AppError(`Book is on loan to ${active[0].name}. Return it first.`, 409);
+
   const { rowCount } = await query('DELETE FROM books WHERE id = $1', [id]);
 
   if (!rowCount || rowCount === 0) {
@@ -478,6 +483,11 @@ router.post('/bulk-delete', authUtils.checkAdmin, asyncHandler(async (req: AuthR
   if (!bookIds.every(id => typeof id === 'number')) {
     throw new AppError('All book IDs must be numbers', 400);
   }
+
+  const { rows: onLoan } = await query<{ title: string }>(
+    `SELECT b.title FROM loans l JOIN books b ON b.id = l.book_id
+     WHERE l.book_id = ANY($1) AND l.return_date IS NULL`, [bookIds]);
+  if (onLoan.length) throw new AppError(`Cannot delete books on loan: ${onLoan.map(b => b.title).join(', ')}`, 409);
 
   const client = await pool.connect();
   try {

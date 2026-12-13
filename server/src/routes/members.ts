@@ -125,6 +125,13 @@ router.delete('/:id',
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
 
+    const { rows: active } = await query<{ id: number; title: string }>(
+      `SELECT l.id, b.title FROM loans l JOIN books b ON b.id = l.book_id
+       WHERE l.member_id = $1 AND l.return_date IS NULL`, [id]);
+    if (active.length) {
+      throw new AppError(`Member has ${active.length} active loan(s): ${active.map(a => a.title).join(', ')}. Return them first.`, 409);
+    }
+
     const { rowCount } = await query('DELETE FROM members WHERE id = $1', [id]);
 
     if (!rowCount || rowCount === 0) {

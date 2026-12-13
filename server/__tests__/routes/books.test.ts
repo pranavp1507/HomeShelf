@@ -564,6 +564,52 @@ describe('Books Routes', () => {
     });
   });
 
+  describe('active loans block deletes', () => {
+    let defaultImpl: any;
+    beforeEach(() => { defaultImpl = mockQuery.getMockImplementation(); });
+    afterEach(() => { mockQuery.mockImplementation(defaultImpl); });
+
+    const loanedTo = (sqls: string[], rows: any[]) => async (text: string) => {
+      sqls.push(text);
+      if (text.includes('return_date IS NULL')) return { rows, rowCount: rows.length };
+      if (text.includes('SELECT cover_image_path FROM books')) return { rows: [{ cover_image_path: null }] };
+      return { rows: [], rowCount: 1 };
+    };
+
+    it('DELETE book with active loan -> 409 naming the borrower and no delete', async () => {
+      const sqls: string[] = [];
+      mockQuery.mockImplementation(loanedTo(sqls, [{ name: 'Bob' }]));
+      const res = await request(app).delete('/api/books/1').set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/Bob/);
+      expect(sqls.some(s => s.startsWith('DELETE FROM books'))).toBe(false);
+    });
+
+    it('POST bulk-delete with a book on loan -> 409 naming the book and no delete', async () => {
+      const sqls: string[] = [];
+      mockQuery.mockImplementation(loanedTo(sqls, [{ title: 'Dune', name: 'Bob' }]));
+      const res = await request(app)
+        .post('/api/books/bulk-delete')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ bookIds: [1, 2] });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/Dune/);
+      expect(sqls.some(s => s.startsWith('DELETE FROM books'))).toBe(false);
+      expect(sqls).not.toContain('BEGIN');
+    });
+
+    it('POST bulk-delete with no active loans still deletes', async () => {
+      const sqls: string[] = [];
+      mockQuery.mockImplementation(loanedTo(sqls, []));
+      const res = await request(app)
+        .post('/api/books/bulk-delete')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ bookIds: [1, 2] });
+      expect(res.status).toBe(200);
+      expect(sqls.some(s => s.startsWith('DELETE FROM books'))).toBe(true);
+    });
+  });
+
   describe('Category Associations', () => {
     it('should create book with categories', async () => {
       const response = await request(app)
