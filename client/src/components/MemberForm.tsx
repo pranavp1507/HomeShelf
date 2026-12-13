@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Modal, Button, Input } from './ui';
+import { config } from '../config';
+import { useAuth } from './AuthContext';
+import { apiFetch } from '../utils/api';
+import { Modal, Button, Input, Select } from './ui';
 import { validateMemberName, validateEmail, validatePhone } from '../utils/validation';
 
 interface Member {
@@ -7,6 +10,7 @@ interface Member {
   name: string;
   email: string;
   phone?: string;
+  user_id?: number | null;
 }
 
 interface MemberFormProps {
@@ -23,6 +27,8 @@ interface ValidationErrors {
 }
 
 const MemberForm = ({ open, onClose, onSubmit, memberToEdit }: MemberFormProps) => {
+  const { token } = useAuth();
+  const [users, setUsers] = useState<{ id: number; username: string }[]>([]);
   const [member, setMember] = useState<Member>({ name: '', email: '', phone: '' });
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [touched, setTouched] = useState<{ [key: string]: boolean }>({});
@@ -36,6 +42,15 @@ const MemberForm = ({ open, onClose, onSubmit, memberToEdit }: MemberFormProps) 
     setErrors({});
     setTouched({});
   }, [memberToEdit, open]);
+
+  // MemberForm is admin-only, so GET /users always succeeds here
+  useEffect(() => {
+    if (!open) return;
+    apiFetch(`${config.apiUrl}/users`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setUsers)
+      .catch((err) => console.error('Error fetching users:', err));
+  }, [open, token]);
 
   const validateField = (name: string, value: string): string | null => {
     switch (name) {
@@ -131,6 +146,14 @@ const MemberForm = ({ open, onClose, onSubmit, memberToEdit }: MemberFormProps) 
           onBlur={handleBlur}
           error={errors.phone}
           helperText="Enter your phone number with country code if applicable"
+          fullWidth
+        />
+
+        <Select
+          label="Linked user account"
+          options={[{ value: '', label: 'None' }, ...users.map((u) => ({ value: u.id, label: u.username }))]}
+          value={member.user_id ?? ''}
+          onChange={(e) => setMember((m) => ({ ...m, user_id: e.target.value ? Number(e.target.value) : null }))}
           fullWidth
         />
 

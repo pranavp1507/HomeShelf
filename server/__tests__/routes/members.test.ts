@@ -401,6 +401,32 @@ describe('Members Routes', () => {
     });
   });
 
+  describe('PUT /api/members/:id user_id link', () => {
+    let defaultImpl: any;
+    beforeEach(() => { defaultImpl = mockQuery.getMockImplementation(); });
+    afterEach(() => { mockQuery.mockImplementation(defaultImpl); });
+
+    it('PUT member sets user_id', async () => {
+      const seen: any[] = [];
+      mockQuery.mockImplementation(async (text: string, params?: any[]) => {
+        seen.push([text, params]);
+        return { rows: [{ id: 1, name: 'A', email: 'a@x.io', user_id: 5 }], rowCount: 1 };
+      });
+      const res = await request(app).put('/api/members/1').set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'A', email: 'a@x.io', user_id: 5 });
+      expect(res.status).toBe(200);
+      const upd = seen.find(([t]) => t.startsWith('UPDATE members'));
+      expect(upd[0]).toMatch(/user_id = \$4/);
+      expect(upd[1]).toEqual(['A', 'a@x.io', null, 5, '1']);
+    });
+
+    it('PUT member rejects non-integer user_id', async () => {
+      const res = await request(app).put('/api/members/1').set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'A', email: 'a@x.io', user_id: 'abc' });
+      expect(res.status).toBe(400);
+    });
+  });
+
   describe('PUT /api/members/:id', () => {
     it('should update a member', async () => {
       const response = await request(app)

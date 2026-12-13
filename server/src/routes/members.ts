@@ -105,11 +105,13 @@ router.put('/:id',
   validateMember,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { name, email, phone } = req.body;
+    const { name, email, phone, user_id } = req.body;
+    if (user_id != null && !Number.isInteger(user_id)) throw new AppError('user_id must be an integer', 400);
 
+    // A duplicate link raises 23505, which the error handler maps to 409
     const { rows } = await query<Member>(
-      'UPDATE members SET name = $1, email = $2, phone = $3 WHERE id = $4 RETURNING *',
-      [name, email, phone || null, id]
+      'UPDATE members SET name = $1, email = $2, phone = $3, user_id = $4 WHERE id = $5 RETURNING *',
+      [name, email, phone || null, user_id ?? null, id]
     );
 
     if (rows.length === 0) {
