@@ -161,8 +161,6 @@ test(members): add bulk import tests
 server/
 ├── src/
 │   ├── routes/         # API endpoints
-│   ├── services/       # Business logic
-│   ├── repositories/   # Database access
 │   ├── middleware/     # Express middleware
 │   ├── types/          # TypeScript types
 │   ├── utils/          # Utility functions

@@ -309,7 +309,7 @@ make dev
 
 1. **Wait for database to start:**
    - PostgreSQL takes ~10 seconds to initialize
-   - The `start.sh` script waits 10 seconds automatically
+   - The `start.sh` script retries migrations every 2 s (up to 30 tries) until the database is ready
 
 2. **Check if Postgres is running:**
    ```bash

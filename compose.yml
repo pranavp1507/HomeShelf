@@ -39,7 +39,7 @@ services:
     environment:
       POSTGRES_DB: library
       POSTGRES_USER: ${POSTGRES_USER:-library_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -56,7 +56,7 @@ services:
       PORT: 3001
 
       # Database Configuration
-      DATABASE_URL: postgres://${POSTGRES_USER:-library_user}:${POSTGRES_PASSWORD:-password}@postgres:5432/library
+      DATABASE_URL: postgres://${POSTGRES_USER:-library_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/library
 
       # JWT Secret - IMPORTANT: Change this in production!
       # Generate one using: openssl rand -hex 32
@@ -153,7 +153,7 @@ services:
       - ./server/backup.sh:/usr/local/bin/backup.sh
       - db_backups:/backups
     environment:
-      PGPASSWORD: ${POSTGRES_PASSWORD:-password}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     depends_on:
       - postgres
     command: ["/usr/local/bin/backup.sh"]

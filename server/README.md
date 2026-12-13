@@ -8,23 +8,18 @@ The server has been refactored into a modular architecture for better maintainab
 
 ```
 server/
-├── index.js                 # Main entry point with server configuration
-├── db.js                    # Database connection pool
-├── authUtils.js             # Authentication utilities (JWT, bcrypt)
-├── middleware/              # Reusable middleware
-│   ├── errorHandler.js     # Centralized error handling
-│   └── validation.js       # Input validation middleware
-├── routes/                  # API route modules
-│   ├── auth.js             # Authentication routes
-│   ├── books.js            # Book management routes
-│   ├── members.js          # Member management routes
-│   ├── loans.js            # Loan management routes
-│   ├── categories.js       # Category management routes
-│   ├── users.js            # User management routes
-│   └── dashboard.js        # Dashboard statistics routes
-├── utils/                   # Utility modules
-│   └── upload.js           # File upload configuration (multer)
-└── uploads/                 # Uploaded files storage
+├── src/
+│   ├── index.ts            # Entry point: starts the app and the reminder job
+│   ├── app.ts              # Express app (createApp), auth + admin-only writes
+│   ├── db.ts               # PostgreSQL pool
+│   ├── config/             # Environment configuration
+│   ├── routes/             # API routes (auth, books, members, loans, categories, users, dashboard, export)
+│   ├── middleware/         # Error handling, validation, rate limits
+│   ├── jobs/reminders.ts   # Daily due-soon/overdue reminder emails
+│   └── utils/              # authUtils, mailer, file uploads, ISBN helpers
+├── migrations/             # node-pg-migrate migrations (run by start.sh)
+├── __tests__/              # Jest tests (__tests__/db needs a real Postgres: pnpm test:db)
+└── uploads/                # Uploaded files storage
 ```
 
 ## API Endpoints
@@ -407,12 +402,10 @@ The server implements CORS with the following allowed origins:
 
 ## Scheduled Tasks
 
-### Overdue Loan Checker
-Runs every minute via node-cron to check for overdue loans.
+### Loan Reminders
+Daily job (`REMINDER_CRON`, default `0 9 * * *`, container timezone from `TZ`) that emails members whose loans are due within 2 days or overdue, at most every 3 days per loan. Runs only when `ENABLE_OVERDUE_CHECKS` and `ENABLE_EMAIL_NOTIFICATIONS` are true; members with placeholder `@library.app` emails are skipped.
 
-**Location:** `index.js`
-**Schedule:** `* * * * *` (every minute)
-**Action:** Logs overdue loans to console (ready for email integration)
+**Location:** `src/jobs/reminders.ts`, scheduled in `src/index.ts`
 
 ---
 
@@ -422,7 +415,8 @@ To start the server:
 
 ```bash
 cd server
-node index.js
+pnpm test          # unit tests
+pnpm test:db       # real-Postgres tests (needs TEST_DATABASE_URL)
 ```
 
 For development with auto-reload:
@@ -438,26 +432,10 @@ pnpm run dev  # If you have nodemon configured
 1. **Input Validation**: All user inputs are validated and sanitized
 2. **SQL Injection Prevention**: All queries use parameterized statements
 3. **Password Security**: Passwords hashed with bcrypt (10 salt rounds)
-4. **JWT Security**: Tokens expire after 1 hour
+4. **JWT Security**: Tokens expire after `JWT_EXPIRES_IN` (default 7d); `JWT_SECRET` must be 32+ chars in production
 5. **CORS**: Restricted to allowed origins
 6. **Error Handling**: Sensitive information not exposed in error messages
 7. **File Upload**: File type and size restrictions enforced
 
 ---
 
-## Migration from Monolithic Structure
-
-The old `index.js` (1099 lines) has been refactored into:
-- **7 route modules** (~150 lines each)
-- **2 middleware modules** (error handling + validation)
-- **1 utility module** (file uploads)
-- **1 main file** (~200 lines)
-
-**Benefits:**
-- Better code organization and separation of concerns
-- Easier to test individual modules
-- Simplified maintenance and debugging
-- Consistent error handling across all endpoints
-- Reusable validation logic
-- Improved CORS configuration
-- Graceful shutdown handling
