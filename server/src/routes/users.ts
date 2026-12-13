@@ -23,7 +23,6 @@ interface RoleResult {
 
 // Get all users (admin-only)
 router.get('/',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { rows } = await query<UserResponse>(
@@ -35,7 +34,6 @@ router.get('/',
 
 // Update a user (admin-only)
 router.put('/:id',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   validateUser,
   asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -73,7 +71,6 @@ router.put('/:id',
 
 // Delete a user (admin-only)
 router.delete('/:id',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
@@ -105,7 +102,6 @@ router.delete('/:id',
 
 // Change a user's password (admin-only)
 router.put('/:id/password',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;

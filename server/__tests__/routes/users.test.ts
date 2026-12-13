@@ -10,8 +10,6 @@
 
 import request from 'supertest';
 import express from 'express';
-import usersRoutes from '../../src/routes/users';
-import { errorHandler } from '../../src/middleware/errorHandler';
 import { generateToken } from '../../src/utils/authUtils';
 
 // Test data
@@ -34,13 +32,9 @@ jest.mock('../../src/db', () => {
 });
 
 // Create a test app instance
-const createTestApp = () => {
-  const app = express();
-  app.use(express.json());
-  app.use('/api/users', usersRoutes);
-  app.use(errorHandler);
-  return app;
-};
+import { createApp } from '../../src/app';
+
+const createTestApp = () => createApp();
 
 describe('Users Routes', () => {
   let app: express.Application;

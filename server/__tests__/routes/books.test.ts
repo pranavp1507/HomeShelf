@@ -10,8 +10,6 @@
 
 import request from 'supertest';
 import express from 'express';
-import booksRoutes from '../../src/routes/books';
-import { errorHandler } from '../../src/middleware/errorHandler';
 import { hashPassword, generateToken } from '../../src/utils/authUtils';
 
 // Test data
@@ -78,13 +76,9 @@ jest.mock('axios', () => ({
 }));
 
 // Create a test app instance
-const createTestApp = () => {
-  const app = express();
-  app.use(express.json());
-  app.use('/api/books', booksRoutes);
-  app.use(errorHandler);
-  return app;
-};
+import { createApp } from '../../src/app';
+
+const createTestApp = () => createApp();
 
 describe('Books Routes', () => {
   let app: express.Application;
@@ -128,6 +122,12 @@ describe('Books Routes', () => {
         books = books.slice(offset, offset + limit);
 
         return { rows: books };
+      }
+
+      // Handle cover lookup done before update/delete (404 when the book doesn't exist)
+      if (text.includes('SELECT cover_image_path FROM books')) {
+        const book = testBooks.find(b => b.id === parseInt(params![0]));
+        return { rows: book ? [{ cover_image_path: null }] : [] };
       }
 
       // Handle INSERT queries for books
@@ -203,6 +203,7 @@ describe('Books Routes', () => {
     it('should get all books with default pagination', async () => {
       const response = await request(app)
         .get('/api/books')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(3);
@@ -217,6 +218,7 @@ describe('Books Routes', () => {
     it('should paginate books correctly', async () => {
       const response = await request(app)
         .get('/api/books?page=1&limit=2')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(2);
@@ -231,6 +233,7 @@ describe('Books Routes', () => {
     it('should search books by title', async () => {
       const response = await request(app)
         .get('/api/books?search=gatsby')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(1);
@@ -240,6 +243,7 @@ describe('Books Routes', () => {
     it('should search books by author', async () => {
       const response = await request(app)
         .get('/api/books?search=orwell')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(1);
@@ -249,6 +253,7 @@ describe('Books Routes', () => {
     it('should search books by ISBN', async () => {
       const response = await request(app)
         .get('/api/books?search=9780743273565')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(1);
@@ -258,6 +263,7 @@ describe('Books Routes', () => {
     it('should filter books by availability', async () => {
       const response = await request(app)
         .get('/api/books?availableStatus=true')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data.length).toBeGreaterThan(0);
@@ -269,6 +275,7 @@ describe('Books Routes', () => {
     it('should filter books by unavailability', async () => {
       const response = await request(app)
         .get('/api/books?availableStatus=false')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data.length).toBeGreaterThan(0);
@@ -280,6 +287,7 @@ describe('Books Routes', () => {
     it('should sort books by title ascending', async () => {
       const response = await request(app)
         .get('/api/books?sortBy=title&sortOrder=asc')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toBeDefined();
@@ -289,6 +297,7 @@ describe('Books Routes', () => {
     it('should sort books by title descending', async () => {
       const response = await request(app)
         .get('/api/books?sortBy=title&sortOrder=desc')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toBeDefined();
@@ -298,6 +307,7 @@ describe('Books Routes', () => {
     it('should return empty array when no books match search', async () => {
       const response = await request(app)
         .get('/api/books?search=nonexistentbook')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(0);
@@ -403,7 +413,7 @@ describe('Books Routes', () => {
       expect(response.body.author).toContain('Clean Name');
     });
 
-    it('should work with member token', async () => {
+    it('should reject member token (admin only)', async () => {
       const response = await request(app)
         .post('/api/books')
         .set('Authorization', `Bearer ${memberToken}`)
@@ -411,9 +421,7 @@ describe('Books Routes', () => {
           title: 'Member Book',
           author: 'Member Author'
         })
-        .expect(201);
-
-      expect(response.body.title).toBe('Member Book');
+        .expect(403);
     });
   });
 
@@ -487,14 +495,6 @@ describe('Books Routes', () => {
 
   describe('DELETE /api/books/:id', () => {
     it('should delete a book', async () => {
-      // Ensure mock returns rowCount for DELETE operation
-      mockQuery.mockImplementationOnce((text: string) => {
-        if (text.includes('DELETE FROM books')) {
-          return Promise.resolve({ rows: [], rowCount: 1 });
-        }
-        return Promise.resolve({ rows: [] });
-      });
-
       const response = await request(app)
         .delete('/api/books/1')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -520,11 +520,11 @@ describe('Books Routes', () => {
       expect(response.body.error).toContain('not found');
     });
 
-    it('should allow member to delete books', async () => {
+    it('should reject member deleting books (admin only)', async () => {
       await request(app)
         .delete('/api/books/2')
         .set('Authorization', `Bearer ${memberToken}`)
-        .expect(204);
+        .expect(403);
     });
 
     it('should cascade delete book categories', async () => {
@@ -580,6 +580,7 @@ describe('Books Routes', () => {
     it('should filter books by category', async () => {
       const response = await request(app)
         .get('/api/books?categoryIds=1')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toBeDefined();

@@ -6,8 +6,6 @@
 
 import request from 'supertest';
 import express from 'express';
-import systemRoutes from '../../src/routes/system';
-import { errorHandler } from '../../src/middleware/errorHandler';
 import { generateToken } from '../../src/utils/authUtils';
 
 // Mock database query function
@@ -23,13 +21,9 @@ jest.mock('../../src/db', () => {
 });
 
 // Create a test app instance
-const createTestApp = () => {
-  const app = express();
-  app.use(express.json());
-  app.use('/api/system', systemRoutes);
-  app.use(errorHandler);
-  return app;
-};
+import { createApp } from '../../src/app';
+
+const createTestApp = () => createApp();
 
 describe('System Routes', () => {
   let app: express.Application;

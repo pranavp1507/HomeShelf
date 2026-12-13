@@ -286,7 +286,7 @@ describe('Authentication Utilities', () => {
       });
     });
 
-    it('should return 403 for invalid token', () => {
+    it('should return 401 for invalid token', () => {
       mockRequest.headers = {
         authorization: 'Bearer invalid.token.here',
       };
@@ -297,7 +297,7 @@ describe('Authentication Utilities', () => {
         nextFunction
       );
 
-      expect(mockResponse.status).toHaveBeenCalledWith(403);
+      expect(mockResponse.status).toHaveBeenCalledWith(401);
       expect(mockResponse.json).toHaveBeenCalledWith({
         error: 'Invalid or expired token',
       });

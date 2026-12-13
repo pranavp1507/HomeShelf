@@ -6,8 +6,7 @@
 
 import request from 'supertest';
 import express from 'express';
-import dashboardRoutes from '../../src/routes/dashboard';
-import { errorHandler } from '../../src/middleware/errorHandler';
+import { generateToken } from '../../src/utils/authUtils';
 
 // Mock database query function
 let queryFn: (text: string, params?: any[]) => Promise<any>;
@@ -22,16 +21,13 @@ jest.mock('../../src/db', () => {
 });
 
 // Create a test app instance
-const createTestApp = () => {
-  const app = express();
-  app.use(express.json());
-  app.use('/api/dashboard', dashboardRoutes);
-  app.use(errorHandler);
-  return app;
-};
+import { createApp } from '../../src/app';
+
+const createTestApp = () => createApp();
 
 describe('Dashboard Routes', () => {
   let app: express.Application;
+  const adminToken = generateToken({ userId: 1, username: 'admin', role: 'admin' });
   let mockQuery: jest.Mock;
 
   beforeAll(async () => {
@@ -63,6 +59,7 @@ describe('Dashboard Routes', () => {
     it('should return dashboard statistics', async () => {
       const response = await request(app)
         .get('/api/dashboard')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body).toMatchObject({
@@ -77,6 +74,7 @@ describe('Dashboard Routes', () => {
     it('should make only one optimized database query', async () => {
       await request(app)
         .get('/api/dashboard')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       // Verify only 1 query is made (optimized with subqueries)
@@ -105,6 +103,7 @@ describe('Dashboard Routes', () => {
 
       const response = await request(app)
         .get('/api/dashboard')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body).toMatchObject({
@@ -119,6 +118,7 @@ describe('Dashboard Routes', () => {
     it('should return integer counts', async () => {
       const response = await request(app)
         .get('/api/dashboard')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(typeof response.body.total_books).toBe('number');

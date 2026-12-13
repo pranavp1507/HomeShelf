@@ -12,11 +12,6 @@ import config from '../config';
 
 const SALT_ROUNDS = 10;
 
-if (!config.jwtSecret) {
-  console.error('FATAL ERROR: JWT_SECRET is not defined. Please set this environment variable.');
-  process.exit(1);
-}
-
 /**
  * Hashes a plain-text password.
  */
@@ -71,7 +66,7 @@ export function authenticateToken(
 
   const user = verifyToken(token);
   if (!user) {
-    res.status(403).json({ error: 'Invalid or expired token' });
+    res.status(401).json({ error: 'Invalid or expired token' });
     return;
   }
 
@@ -93,6 +88,17 @@ export function checkAdmin(
     return;
   }
   next();
+}
+
+/**
+ * Members are read-only: any non-GET request past this point needs an admin.
+ */
+export function adminForWrites(req: AuthRequest, res: Response, next: NextFunction): void {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    next();
+    return;
+  }
+  checkAdmin(req, res, next);
 }
 
 /**

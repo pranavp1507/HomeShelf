@@ -5,6 +5,7 @@
 
 import express, { Response } from 'express';
 import crypto from 'crypto';
+import rateLimit from 'express-rate-limit';
 import { query, pool } from '../db';
 import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
@@ -14,6 +15,10 @@ import { User, UserResponse, LoginRequest } from '../types/user';
 import config from '../config';
 
 const router = express.Router();
+
+const loginLimiter = config.nodeEnv === 'test'
+  ? (_req: any, _res: any, next: any) => next()
+  : rateLimit({ windowMs: 15 * 60 * 1000, max: 10, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false });
 
 // Check if initial admin setup has been completed
 router.get('/setup-status', asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -68,7 +73,7 @@ router.post('/register',
 );
 
 // Login user
-router.post('/login', asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/login', loginLimiter, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { username, password } = req.body as LoginRequest;
 
   if (!username || !password) {
@@ -104,7 +109,7 @@ router.post('/login', asyncHandler(async (req: AuthRequest, res: Response) => {
 }));
 
 // Request password reset
-router.post('/forgot-password', asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/forgot-password', loginLimiter, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { username } = req.body;
 
   if (!username) {
@@ -151,7 +156,7 @@ router.post('/forgot-password', asyncHandler(async (req: AuthRequest, res: Respo
 }));
 
 // Reset password with token
-router.post('/reset-password', asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/reset-password', loginLimiter, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { token, newPassword } = req.body;
 
   if (!token || !newPassword) {

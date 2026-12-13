@@ -14,7 +14,6 @@ const router = express.Router();
 
 // Get system information (admin only)
 router.get('/info',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     // Check database connection

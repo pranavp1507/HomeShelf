@@ -111,7 +111,7 @@ router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: R
 }));
 
 // ISBN lookup from Open Library and Google Books
-router.post('/lookup', authUtils.authenticateToken, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/lookup', asyncHandler(async (req: AuthRequest, res: Response) => {
   const { isbn } = req.body;
 
   if (!isbn) {
@@ -186,7 +186,7 @@ router.post('/lookup', authUtils.authenticateToken, asyncHandler(async (req: Aut
 }));
 
 // Create a new book
-router.post('/', authUtils.authenticateToken, validateBook, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/', validateBook, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { title, author, isbn, description, categoryIds } = req.body;
 
   const client = await pool.connect();
@@ -219,7 +219,7 @@ router.post('/', authUtils.authenticateToken, validateBook, asyncHandler(async (
 }));
 
 // Update a book
-router.put('/:id', authUtils.authenticateToken, validateBook, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.put('/:id', validateBook, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   const { title, author, isbn, available, cover_image_path, description, categoryIds } = req.body;
 
@@ -276,7 +276,7 @@ router.put('/:id', authUtils.authenticateToken, validateBook, asyncHandler(async
 }));
 
 // Delete a book
-router.delete('/:id', authUtils.authenticateToken, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.delete('/:id', asyncHandler(async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
 
   // Get the book to check if it has a cover image
@@ -305,7 +305,7 @@ router.delete('/:id', authUtils.authenticateToken, asyncHandler(async (req: Auth
 }));
 
 // Bulk import books from CSV
-router.post('/bulk-import', authUtils.authenticateToken, csvUpload.single('file'), asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!req.file) {
     throw new AppError('CSV file is required', 400);
   }
@@ -448,7 +448,6 @@ router.post('/bulk-import', authUtils.authenticateToken, csvUpload.single('file'
 
 // Upload book cover image
 router.post('/:id/cover',
-  authUtils.authenticateToken,
   (req: AuthRequest, res: Response, next: NextFunction) => {
     if (!req.params.id) {
       return next(new AppError('Book ID required', 400));
@@ -497,7 +496,7 @@ router.post('/:id/cover',
 );
 
 // Bulk delete books
-router.post('/bulk-delete', authUtils.authenticateToken, authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/bulk-delete', authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { bookIds } = req.body;
 
   if (!Array.isArray(bookIds) || bookIds.length === 0) {
@@ -550,7 +549,7 @@ router.post('/bulk-delete', authUtils.authenticateToken, authUtils.checkAdmin, a
 }));
 
 // Bulk update availability
-router.post('/bulk-update-availability', authUtils.authenticateToken, authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/bulk-update-availability', authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { bookIds, available } = req.body;
 
   if (!Array.isArray(bookIds) || bookIds.length === 0) {
@@ -578,7 +577,7 @@ router.post('/bulk-update-availability', authUtils.authenticateToken, authUtils.
 }));
 
 // Bulk add categories
-router.post('/bulk-add-categories', authUtils.authenticateToken, authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/bulk-add-categories', authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { bookIds, categoryIds } = req.body;
 
   if (!Array.isArray(bookIds) || bookIds.length === 0) {
@@ -629,7 +628,7 @@ router.post('/bulk-add-categories', authUtils.authenticateToken, authUtils.check
 }));
 
 // Bulk remove categories
-router.post('/bulk-remove-categories', authUtils.authenticateToken, authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
+router.post('/bulk-remove-categories', authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { bookIds, categoryIds } = req.body;
 
   if (!Array.isArray(bookIds) || bookIds.length === 0) {

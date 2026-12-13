@@ -5,7 +5,6 @@
 
 import express, { Response } from 'express';
 import { query, pool } from '../db';
-import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
 import { validateLoan, validatePagination } from '../middleware/validation';
 import { AuthRequest } from '../types/express';
@@ -23,7 +22,6 @@ interface CountResult {
 
 // Borrow a book
 router.post('/borrow',
-  authUtils.authenticateToken,
   validateLoan,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { book_id, member_id } = req.body;
@@ -68,7 +66,6 @@ router.post('/borrow',
 
 // Return a book
 router.post('/return',
-  authUtils.authenticateToken,
   validateLoan,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { book_id } = req.body;

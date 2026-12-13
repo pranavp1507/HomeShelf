@@ -9,8 +9,6 @@
 
 import request from 'supertest';
 import express from 'express';
-import loansRoutes from '../../src/routes/loans';
-import { errorHandler } from '../../src/middleware/errorHandler';
 import { generateToken } from '../../src/utils/authUtils';
 
 // Test data
@@ -72,13 +70,9 @@ jest.mock('../../src/db', () => {
 });
 
 // Create a test app instance
-const createTestApp = () => {
-  const app = express();
-  app.use(express.json());
-  app.use('/api/loans', loansRoutes);
-  app.use(errorHandler);
-  return app;
-};
+import { createApp } from '../../src/app';
+
+const createTestApp = () => createApp();
 
 describe('Loans Routes', () => {
   let app: express.Application;
@@ -283,7 +277,7 @@ describe('Loans Routes', () => {
       expect(response.body.error).toContain('not available');
     });
 
-    it('should work with member token', async () => {
+    it('should reject member token (admin only)', async () => {
       const response = await request(app)
         .post('/api/loans/borrow')
         .set('Authorization', `Bearer ${memberToken}`)
@@ -291,9 +285,7 @@ describe('Loans Routes', () => {
           book_id: 1,
           member_id: 2
         })
-        .expect(201);
-
-      expect(response.body.member_id).toBe(2);
+        .expect(403);
     });
 
     it('should use transaction (BEGIN and COMMIT)', async () => {
@@ -361,16 +353,14 @@ describe('Loans Routes', () => {
       expect(response.body.error).toContain('No active loan');
     });
 
-    it('should work with member token', async () => {
+    it('should reject member token (admin only)', async () => {
       const response = await request(app)
         .post('/api/loans/return')
         .set('Authorization', `Bearer ${memberToken}`)
         .send({
           book_id: 1
         })
-        .expect(200);
-
-      expect(response.body.message).toContain('returned successfully');
+        .expect(403);
     });
 
     it('should use transaction (BEGIN and COMMIT)', async () => {
@@ -395,6 +385,7 @@ describe('Loans Routes', () => {
     it('should get all loans with default pagination', async () => {
       const response = await request(app)
         .get('/api/loans')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(3);
@@ -409,6 +400,7 @@ describe('Loans Routes', () => {
     it('should paginate loans correctly', async () => {
       const response = await request(app)
         .get('/api/loans?page=1&limit=2')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(2);
@@ -423,6 +415,7 @@ describe('Loans Routes', () => {
     it('should filter active loans', async () => {
       const response = await request(app)
         .get('/api/loans?status=active')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data.length).toBeGreaterThan(0);
@@ -434,6 +427,7 @@ describe('Loans Routes', () => {
     it('should filter returned loans', async () => {
       const response = await request(app)
         .get('/api/loans?status=returned')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data.length).toBeGreaterThan(0);
@@ -445,6 +439,7 @@ describe('Loans Routes', () => {
     it('should filter overdue loans', async () => {
       const response = await request(app)
         .get('/api/loans?status=overdue')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toBeDefined();
@@ -453,6 +448,7 @@ describe('Loans Routes', () => {
     it('should search loans by book title', async () => {
       const response = await request(app)
         .get('/api/loans?search=gatsby')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data.length).toBeGreaterThan(0);
@@ -462,6 +458,7 @@ describe('Loans Routes', () => {
     it('should search loans by member name', async () => {
       const response = await request(app)
         .get('/api/loans?search=john')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data.length).toBeGreaterThan(0);
@@ -470,6 +467,7 @@ describe('Loans Routes', () => {
     it('should return empty array when no loans match search', async () => {
       const response = await request(app)
         .get('/api/loans?search=nonexistent')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(0);
@@ -478,6 +476,7 @@ describe('Loans Routes', () => {
     it('should combine status filter and search', async () => {
       const response = await request(app)
         .get('/api/loans?status=active&search=john')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toBeDefined();

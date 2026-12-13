@@ -6,7 +6,6 @@
 import express, { Response } from 'express';
 import { parse } from 'csv-parse/sync';
 import { query, pool } from '../db';
-import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
 import { validateMember, validatePagination } from '../middleware/validation';
 import { csvUpload } from '../utils/fileUpload';
@@ -87,7 +86,6 @@ router.get('/:id', asyncHandler(async (req: AuthRequest, res: Response) => {
 
 // Create a new member
 router.post('/',
-  authUtils.authenticateToken,
   validateMember,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { name, email, phone } = req.body;
@@ -103,7 +101,6 @@ router.post('/',
 
 // Update a member
 router.put('/:id',
-  authUtils.authenticateToken,
   validateMember,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
@@ -124,7 +121,6 @@ router.put('/:id',
 
 // Delete a member
 router.delete('/:id',
-  authUtils.authenticateToken,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
 
@@ -140,7 +136,6 @@ router.delete('/:id',
 
 // Bulk import members from CSV
 router.post('/bulk-import',
-  authUtils.authenticateToken,
   csvUpload.single('file'),
   asyncHandler(async (req: AuthRequest, res: Response) => {
     if (!req.file) {

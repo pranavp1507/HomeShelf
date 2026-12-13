@@ -21,7 +21,6 @@ router.get('/', asyncHandler(async (req: AuthRequest, res: Response) => {
 
 // Create a new category (admin-only)
 router.post('/',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   validateCategory,
   asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -38,7 +37,6 @@ router.post('/',
 
 // Update a category (admin-only)
 router.put('/:id',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   validateCategory,
   asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -60,7 +58,6 @@ router.put('/:id',
 
 // Delete a category (admin-only)
 router.delete('/:id',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { id } = req.params;

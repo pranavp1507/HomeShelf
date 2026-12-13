@@ -54,7 +54,6 @@ const convertToCSV = (data: any[], headers: string[]): string => {
 
 // Export books to CSV
 router.get('/books',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { startDate, endDate } = req.query as { startDate?: string; endDate?: string };
@@ -112,7 +111,6 @@ router.get('/books',
 
 // Export members to CSV
 router.get('/members',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { startDate, endDate } = req.query as { startDate?: string; endDate?: string };
@@ -156,7 +154,6 @@ router.get('/members',
 
 // Export loans to CSV
 router.get('/loans',
-  authUtils.authenticateToken,
   authUtils.checkAdmin,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { startDate, endDate, status } = req.query as {

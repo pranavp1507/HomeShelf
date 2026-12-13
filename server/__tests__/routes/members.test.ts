@@ -9,8 +9,6 @@
 
 import request from 'supertest';
 import express from 'express';
-import membersRoutes from '../../src/routes/members';
-import { errorHandler } from '../../src/middleware/errorHandler';
 import { generateToken } from '../../src/utils/authUtils';
 
 // Test data
@@ -46,23 +44,23 @@ jest.mock('../../src/db', () => {
 
 // Mock file upload utilities
 jest.mock('../../src/utils/fileUpload', () => ({
+  uploadsDir: '/tmp/uploads',
+  coverUpload: { single: () => (req: any, res: any, next: any) => next() },
   csvUpload: {
     single: () => (req: any, res: any, next: any) => {
       // Simulate file upload
-      req.file = req.body.file || null;
+      // JSON body turns the Buffer into { type: 'Buffer', data: [...] }; rebuild it like multer would
+      const f = req.body.file;
+      req.file = f ? { ...f, buffer: Buffer.from(f.buffer.data ?? f.buffer) } : null;
       next();
     }
   }
 }));
 
 // Create a test app instance
-const createTestApp = () => {
-  const app = express();
-  app.use(express.json());
-  app.use('/api/members', membersRoutes);
-  app.use(errorHandler);
-  return app;
-};
+import { createApp } from '../../src/app';
+
+const createTestApp = () => createApp();
 
 describe('Members Routes', () => {
   let app: express.Application;
@@ -174,6 +172,7 @@ describe('Members Routes', () => {
     it('should get all members with default pagination', async () => {
       const response = await request(app)
         .get('/api/members')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(3);
@@ -188,6 +187,7 @@ describe('Members Routes', () => {
     it('should paginate members correctly', async () => {
       const response = await request(app)
         .get('/api/members?page=1&limit=2')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(2);
@@ -202,6 +202,7 @@ describe('Members Routes', () => {
     it('should search members by name', async () => {
       const response = await request(app)
         .get('/api/members?search=john')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data.length).toBeGreaterThan(0);
@@ -213,6 +214,7 @@ describe('Members Routes', () => {
     it('should search members by email', async () => {
       const response = await request(app)
         .get('/api/members?search=jane')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data.length).toBeGreaterThan(0);
@@ -221,6 +223,7 @@ describe('Members Routes', () => {
     it('should search members by phone', async () => {
       const response = await request(app)
         .get('/api/members?search=555')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toBeDefined();
@@ -229,6 +232,7 @@ describe('Members Routes', () => {
     it('should sort members by name ascending', async () => {
       const response = await request(app)
         .get('/api/members?sortBy=name&sortOrder=asc')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toBeDefined();
@@ -238,6 +242,7 @@ describe('Members Routes', () => {
     it('should sort members by name descending', async () => {
       const response = await request(app)
         .get('/api/members?sortBy=name&sortOrder=desc')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toBeDefined();
@@ -247,6 +252,7 @@ describe('Members Routes', () => {
     it('should return empty array when no members match search', async () => {
       const response = await request(app)
         .get('/api/members?search=nonexistentmember')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.data).toHaveLength(0);
@@ -257,6 +263,7 @@ describe('Members Routes', () => {
     it('should get a specific member by ID', async () => {
       const response = await request(app)
         .get('/api/members/1')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body).toMatchObject({
@@ -269,6 +276,7 @@ describe('Members Routes', () => {
     it('should return 404 for nonexistent member', async () => {
       const response = await request(app)
         .get('/api/members/999')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(404);
 
       expect(response.body.error).toContain('not found');
@@ -277,6 +285,7 @@ describe('Members Routes', () => {
     it('should return member with null phone', async () => {
       const response = await request(app)
         .get('/api/members/3')
+        .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
       expect(response.body.phone).toBeNull();
@@ -380,7 +389,7 @@ describe('Members Routes', () => {
       expect(response.body.name).toContain('Clean Name');
     });
 
-    it('should work with member token', async () => {
+    it('should reject member token (admin only)', async () => {
       const response = await request(app)
         .post('/api/members')
         .set('Authorization', `Bearer ${memberToken}`)
@@ -388,9 +397,7 @@ describe('Members Routes', () => {
           name: 'Member Created',
           email: 'membercreated@example.com'
         })
-        .expect(201);
-
-      expect(response.body.name).toBe('Member Created');
+        .expect(403);
     });
   });
 
@@ -491,11 +498,11 @@ describe('Members Routes', () => {
       expect(response.body.error).toContain('not found');
     });
 
-    it('should allow member to delete members', async () => {
+    it('should reject member deleting members (admin only)', async () => {
       await request(app)
         .delete('/api/members/2')
         .set('Authorization', `Bearer ${memberToken}`)
-        .expect(204);
+        .expect(403);
     });
   });
 
