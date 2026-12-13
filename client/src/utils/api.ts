@@ -17,8 +17,11 @@ export async function apiFetch(url: string, options: FetchOptions = {}): Promise
   const headers = { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers };
   const response = await fetch(url, { ...options, headers });
 
-  // 401 Unauthorized - token expired or invalid
-  if (response.status === 401) {
+  // 401 Unauthorized - token expired or invalid. Only a request that carried a
+  // token can have an expired session; an anonymous 401 (e.g. on /login) must
+  // not redirect, or the page reloads forever.
+  const sentAuth = 'Authorization' in headers;
+  if (response.status === 401 && sentAuth) {
     // Clear auth data
     localStorage.removeItem('token');
     localStorage.removeItem('user');

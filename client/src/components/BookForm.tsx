@@ -60,7 +60,7 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
       setSelectedCategories([]);
     }
     setCoverFile(null);
-    fetchAllCategories();
+    if (open && token) fetchAllCategories(); // form is always mounted; only fetch when shown
   }, [bookToEdit, open, token]);
 
   const handleLookup = async (isbnArg?: string) => {

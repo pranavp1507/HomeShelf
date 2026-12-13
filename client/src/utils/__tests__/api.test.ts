@@ -23,6 +23,14 @@ describe('apiFetch', () => {
     expect((f.mock.calls[1][1]!.headers as Record<string, string>).Authorization).toBe('Bearer other');
   });
 
+  it('does not redirect on 401 when no token was sent (avoids reload loop on /login)', async () => {
+    localStorage.removeItem('token');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+    const res = await apiFetch('/x');
+    expect(res.status).toBe(401);
+    expect(window.location.href).toBe('/');
+  });
+
   it('logs out on 401', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
     await expect(apiFetch('/x')).rejects.toThrow(/Session expired/);
