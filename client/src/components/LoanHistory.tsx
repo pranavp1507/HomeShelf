@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { config } from '../config';
-import { apiFetch } from '../utils/api';
+import { apiFetch, getAuthHeaders } from '../utils/api';
+import { useAuth } from './AuthContext';
 import { motion } from 'framer-motion';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Search, FileText, Calendar, AlertCircle, BookOpen } from 'lucide-react';
@@ -17,7 +18,9 @@ interface Loan {
 }
 
 
-const LoanHistory = () => {
+const LoanHistory = ({ bookId, memberId, compact = false }: { bookId?: number; memberId?: number; compact?: boolean } = {}) => {
+  const { token, isAdmin } = useAuth();
+  const [reload, setReload] = useState(0);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loans, setLoans] = useState<Loan[]>([]);
@@ -41,9 +44,12 @@ const LoanHistory = () => {
       try {
         let url = `${config.apiUrl}/loans?page=${page}&limit=${limit}`;
         if (statusFilter !== 'all') url += `&status=${statusFilter}`;
-        if (searchQuery) url += `&search=${searchQuery}`;
+        if (searchQuery) url += `&search=${encodeURIComponent(searchQuery)}`;
 
-        const response = await apiFetch(url);
+        if (bookId) url += `&book_id=${bookId}`;
+        if (memberId) url += `&member_id=${memberId}`;
+
+        const response = await apiFetch(url, { headers: getAuthHeaders(token) });
         if (!response.ok) {
           throw new Error('Failed to fetch loan history');
         }
@@ -51,7 +57,7 @@ const LoanHistory = () => {
 
         setLoans(result.data || []);
         if (result.pagination) {
-          setTotalCount(result.pagination.totalCount);
+          setTotalCount(result.pagination.total);
           setTotalPages(result.pagination.totalPages);
         }
       } catch (err: any) {
@@ -62,11 +68,24 @@ const LoanHistory = () => {
     };
 
     fetchLoans();
-  }, [page, limit, statusFilter, searchQuery]);
+  }, [page, limit, statusFilter, searchQuery, bookId, memberId, reload, token]);
 
   const formatDate = (dateString: string | null) => {
     if (!dateString) return 'N/A';
     return new Date(dateString).toLocaleDateString();
+  };
+
+  const handleRenew = async (id: number) => {
+    setError(null);
+    try {
+      const res = await apiFetch(`${config.apiUrl}/loans/${id}/renew`, {
+        method: 'POST', headers: getAuthHeaders(token), body: '{}',
+      });
+      if (res.ok) setReload(n => n + 1);
+      else setError((await res.json().catch(() => ({}))).error || 'Renew failed');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Renew failed');
+    }
   };
 
   const getStatusBadge = (loan: Loan) => {
@@ -87,7 +106,7 @@ const LoanHistory = () => {
     );
   }
 
-  if (error) {
+  if (error && loans.length === 0) {
     return (
       <div className="flex justify-center items-center min-h-[400px]">
         <div className="text-center">
@@ -100,8 +119,9 @@ const LoanHistory = () => {
 
   return (
     <div className="space-y-4">
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-4">
+      {!compact && <div className="flex flex-col sm:flex-row gap-4">
         <div className="flex-1">
           <Input
             placeholder="Search by book or member"
@@ -137,10 +157,12 @@ const LoanHistory = () => {
             fullWidth
           />
         </div>
-      </div>
+      </div>}
 
       {/* Table */}
-      {loans.length === 0 ? (
+      {loans.length === 0 && compact ? (
+        <p className="text-sm text-text-secondary">No loans recorded.</p>
+      ) : loans.length === 0 ? (
         <div className="bg-surface rounded-lg shadow-md">
           <EmptyState
             icon={FileText}
@@ -165,6 +187,7 @@ const LoanHistory = () => {
                   <th className="px-4 py-3 text-left text-sm font-semibold text-text-primary">Due Date</th>
                   <th className="px-4 py-3 text-left text-sm font-semibold text-text-primary">Return Date</th>
                   <th className="px-4 py-3 text-left text-sm font-semibold text-text-primary">Status</th>
+                  {isAdmin && <th className="px-4 py-3" />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -201,6 +224,15 @@ const LoanHistory = () => {
                       )}
                     </td>
                     <td className="px-4 py-3">{getStatusBadge(loan)}</td>
+                    {isAdmin && (
+                      <td className="px-4 py-3 text-right">
+                        {!loan.return_date && (
+                          <button type="button" className="text-primary text-sm underline" onClick={() => handleRenew(loan.id)}>
+                            Renew
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </motion.tr>
                 ))
                 }

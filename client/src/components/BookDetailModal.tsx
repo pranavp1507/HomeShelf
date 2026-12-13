@@ -1,6 +1,7 @@
 import { Modal, Badge, Button } from './ui';
 import { BookOpen, User, Hash, Tag, Clock, Edit, Trash2, BookPlus, BookCheck } from 'lucide-react';
 import { config } from '../config';
+import LoanHistory from './LoanHistory';
 
 interface Category {
   id: number;
@@ -187,6 +188,11 @@ const BookDetailModal = ({
                 Delete
               </Button>
             )}
+          </div>
+
+          <div>
+            <h3 className="font-semibold mt-6 mb-2 text-text-primary">Loan history</h3>
+            <LoanHistory bookId={book.id} compact />
           </div>
         </div>
       </div>

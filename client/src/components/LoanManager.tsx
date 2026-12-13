@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { config } from '../config';
 import { BookPlus, BookCheck } from 'lucide-react';
-import { Card, Button, Select } from './ui';
+import { Card, Button, Select, Input } from './ui';
 import { useAuth } from './AuthContext';
 import { apiFetch } from '../utils/api';
 
@@ -32,9 +32,10 @@ interface LoanManagerProps {
 
 
 const LoanManager = ({ books, members, onLoanChange, setNotification }: LoanManagerProps) => {
-  const { token } = useAuth();
+  const { token, isAdmin } = useAuth();
   const [selectedBookToBorrow, setSelectedBookToBorrow] = useState<number | ''>('');
   const [selectedMember, setSelectedMember] = useState<number | ''>('');
+  const [dueDate, setDueDate] = useState('');
   const [selectedBookToReturn, setSelectedBookToReturn] = useState<number | ''>('');
 
   const availableBooks = books.filter(book => book.available);
@@ -53,7 +54,8 @@ const LoanManager = ({ books, members, onLoanChange, setNotification }: LoanMana
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ book_id: selectedBookToBorrow, member_id: selectedMember }),
+        // end-of-day local time, so any date >= tomorrow is future-valid
+        body: JSON.stringify({ book_id: selectedBookToBorrow, member_id: selectedMember, ...(dueDate && { due_date: new Date(`${dueDate}T23:59:59`).toISOString() }) }),
       });
 
       if (!response.ok) {
@@ -64,6 +66,7 @@ const LoanManager = ({ books, members, onLoanChange, setNotification }: LoanMana
       setNotification({ open: true, message: 'Book borrowed successfully!', severity: 'success' });
       setSelectedBookToBorrow('');
       setSelectedMember('');
+      setDueDate('');
       onLoanChange();
     } catch (err: any) {
       setNotification({ open: true, message: err.message, severity: 'error' });
@@ -153,6 +156,18 @@ const LoanManager = ({ books, members, onLoanChange, setNotification }: LoanMana
               fullWidth
             />
           </div>
+
+          {isAdmin && (
+            <div className="w-full sm:w-auto">
+              <Input
+                type="date"
+                label="Due date (optional)"
+                value={dueDate}
+                min={new Date(Date.now() + 86400000).toLocaleDateString('en-CA')}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
+            </div>
+          )}
 
           <Button
             variant="primary"
