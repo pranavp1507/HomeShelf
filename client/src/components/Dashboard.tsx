@@ -51,7 +51,7 @@ const Dashboard = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { token } = useAuth();
+  const { token, isAdmin } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -143,7 +143,7 @@ const Dashboard = () => {
           value={stats.total_members}
           icon={<Users className="h-6 w-6 text-green-600" />}
           color="bg-green-50 dark:bg-green-900/20"
-          onClick={() => navigate('/members')}
+          onClick={isAdmin ? () => navigate('/members') : undefined}
         />
         <StatCard
           title="Active Loans"

@@ -136,7 +136,7 @@ const BookDetailModal = ({
           {/* Action Buttons */}
           <div className="flex flex-wrap gap-3 pt-4 border-t border-border">
             {/* Borrow/Return Button */}
-            {book.available && onBorrow && (
+            {isAdmin && book.available && onBorrow && (
               <Button
                 variant="primary"
                 icon={<BookPlus className="h-5 w-5" />}
@@ -148,7 +148,7 @@ const BookDetailModal = ({
                 Borrow Book
               </Button>
             )}
-            {!book.available && onReturn && (
+            {isAdmin && !book.available && onReturn && (
               <Button
                 variant="secondary"
                 icon={<BookCheck className="h-5 w-5" />}

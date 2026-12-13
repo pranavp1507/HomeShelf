@@ -30,7 +30,7 @@ interface NavbarProps {
 }
 
 const Navbar = ({ toggleColorMode, currentMode }: NavbarProps) => {
-  const { user, logout } = useAuth();
+  const { user, logout, isAdmin } = useAuth();
   const { startTour } = useOnboarding();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -56,9 +56,9 @@ const Navbar = ({ toggleColorMode, currentMode }: NavbarProps) => {
   const navItems = [
     { text: 'Dashboard', icon: <Home className="h-5 w-5" />, path: '/dashboard', requiresAuth: true },
     { text: 'Books', icon: <BookOpen className="h-5 w-5" />, path: '/books', requiresAuth: true },
-    { text: 'Members', icon: <Users className="h-5 w-5" />, path: '/members', requiresAuth: true },
-    { text: 'Borrow/Return', icon: <ArrowLeftRight className="h-5 w-5" />, path: '/loans', requiresAuth: true },
-    { text: 'Loan History', icon: <History className="h-5 w-5" />, path: '/loan-history', requiresAuth: true },
+    { text: 'Members', icon: <Users className="h-5 w-5" />, path: '/members', requiresAdmin: true, requiresAuth: true },
+    { text: 'Borrow/Return', icon: <ArrowLeftRight className="h-5 w-5" />, path: '/loans', requiresAdmin: true, requiresAuth: true },
+    { text: isAdmin ? 'Loan History' : 'My Loans', icon: <History className="h-5 w-5" />, path: '/loan-history', requiresAuth: true },
     { text: 'Category Management', icon: <FolderOpen className="h-5 w-5" />, path: '/categories', requiresAdmin: true, requiresAuth: true },
     { text: 'User Management', icon: <UserCog className="h-5 w-5" />, path: '/users', requiresAdmin: true, requiresAuth: true },
     { text: 'Data Export', icon: <Download className="h-5 w-5" />, path: '/export', requiresAdmin: true, requiresAuth: true },
@@ -67,7 +67,7 @@ const Navbar = ({ toggleColorMode, currentMode }: NavbarProps) => {
 
   const filteredNavItems = navItems.filter((item) => {
     if (!item.requiresAuth || user) {
-      if (item.requiresAdmin && user?.role !== 'admin') {
+      if (item.requiresAdmin && !isAdmin) {
         return false;
       }
       return true;

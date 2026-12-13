@@ -70,8 +70,7 @@ const SortableHeader = ({ label, columnId, sortBy, sortOrder, onSort }: Sortable
 };
 
 const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortChange, allCategories = [], onRefresh, setNotification }: BookListProps) => {
-  const { user, token } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { token, isAdmin } = useAuth();
 
   // View mode state - default to grid view
   const [viewMode, setViewMode] = useState<'table' | 'grid'>(() => {
@@ -267,12 +266,12 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
         <EmptyState
           icon={BookOpen}
           title="No Books Found"
-          description="Your library is empty. Start building your collection by adding your first book!"
-          action={{
+          description={isAdmin ? 'Your library is empty. Start building your collection by adding your first book!' : 'No books in the library yet.'}
+          action={isAdmin ? {
             label: 'Add Your First Book',
             onClick: onAdd,
             icon: <Plus className="h-5 w-5" />,
-          }}
+          } : undefined}
         />
       </div>
     );
@@ -332,7 +331,7 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
               <BookCard
                 book={book}
                 onClick={() => !bulkSelectMode && handleBookClick(book)}
-                selectable={bulkSelectMode}
+                selectable={bulkSelectMode && isAdmin}
                 selected={selectedBookIds.has(book.id)}
                 onSelectChange={handleSelectBook}
               />
@@ -395,7 +394,7 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
                   onSort={handleSortRequest}
                 />
               </th>
-              <th className="px-4 py-3 text-right text-sm font-semibold text-text-primary">Actions</th>
+              {isAdmin && <th className="px-4 py-3 text-right text-sm font-semibold text-text-primary">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -458,6 +457,7 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
                       {book.available ? 'Available' : 'Borrowed'}
                     </Badge>
                   </td>
+                  {isAdmin && (
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
                       <motion.button
@@ -480,6 +480,7 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
                       </motion.button>
                     </div>
                   </td>
+                  )}
                 </motion.tr>
               ))
             }

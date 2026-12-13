@@ -59,10 +59,13 @@ interface Member {
 }
 
 // ProtectedRoute component
-const ProtectedRoute: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const { token } = useAuth();
+const ProtectedRoute: React.FC<{ children: ReactNode; adminOnly?: boolean }> = ({ children, adminOnly }) => {
+  const { token, isAdmin } = useAuth();
   if (!token) {
     return <Navigate to="/login" replace />;
+  }
+  if (adminOnly && !isAdmin) {
+    return <Navigate to="/dashboard" replace />;
   }
   return <>{children}</>;
 };
@@ -151,7 +154,7 @@ function App() {
   // State for Member Bulk Import Dialog
   const [isMemberBulkImportOpen, setIsMemberBulkImportOpen] = useState(false);
 
-  const { token, logout } = useAuth();
+  const { token, logout, isAdmin } = useAuth();
   const { startWelcome } = useOnboarding();
   const [isSetupNeeded, setIsSetupNeeded] = useState<boolean | null>(null); // New state for setup status
   const [setupChecked, setSetupChecked] = useState(false); // New state to check if setup status has been verified
@@ -221,7 +224,7 @@ function App() {
   }, [token, bookSearchQuery, availableStatusFilter, categoryFilter, bookSortBy, bookSortOrder, bookPage, bookLimit]);
 
   const fetchMembers = useCallback(async () => {
-    if (!token) return;
+    if (!token || !isAdmin) return; // GET /members is admin-only
     setMembersLoading(true);
     try {
       let url = `${config.apiUrl}/members?sortBy=${memberSortBy}&sortOrder=${memberSortOrder}&page=${memberPage}&limit=${memberLimit}`;
@@ -245,7 +248,7 @@ function App() {
     } finally {
       setMembersLoading(false);
     }
-  }, [token, memberSortBy, memberSortOrder, memberPage, memberLimit, memberSearchQuery]);
+  }, [token, isAdmin, memberSortBy, memberSortOrder, memberPage, memberLimit, memberSearchQuery]);
 
   useEffect(() => {
     if (setupChecked && !isSetupNeeded && token) {
@@ -470,6 +473,7 @@ function App() {
                             </div>
                           </div>
                           {/* Actions Row */}
+                          {isAdmin && (
                           <div className="flex gap-2">
                             <Button
                               variant="primary"
@@ -490,6 +494,7 @@ function App() {
                               <span className="xs:hidden">Import</span>
                             </Button>
                           </div>
+                          )}
                         </div>
                         {booksLoading ? (
                           <BookListSkeleton />
@@ -525,7 +530,7 @@ function App() {
                 <Route
                   path="/members"
                   element={
-                    <ProtectedRoute>
+                    <ProtectedRoute adminOnly>
                       <div>
                         <div className="flex flex-col gap-4 mb-6">
                           {/* Search Row */}
@@ -594,14 +599,18 @@ function App() {
                   path="/loans"
                   element={
                     <ProtectedRoute>
-                      <div>
-                        <LoanManager
-                          books={books}
-                          members={members}
-                          onLoanChange={fetchBooks}
-                          setNotification={setNotification}
-                        />
-                      </div>
+                      {isAdmin ? (
+                        <div>
+                          <LoanManager
+                            books={books}
+                            members={members}
+                            onLoanChange={fetchBooks}
+                            setNotification={setNotification}
+                          />
+                        </div>
+                      ) : (
+                        <Navigate to="/loan-history" replace />
+                      )}
                     </ProtectedRoute>
                   }
                 />
@@ -618,7 +627,7 @@ function App() {
                               <Route
                                 path="/categories"
                                 element={
-                                  <ProtectedRoute>
+                                  <ProtectedRoute adminOnly>
                                     <CategoryManagement />
                                   </ProtectedRoute>
                                 }
@@ -626,7 +635,7 @@ function App() {
                               <Route
                                 path="/users"
                                 element={
-                                  <ProtectedRoute>
+                                  <ProtectedRoute adminOnly>
                                     <UserManagement />
                                   </ProtectedRoute>
                                 }
@@ -634,7 +643,7 @@ function App() {
                               <Route
                                 path="/export"
                                 element={
-                                  <ProtectedRoute>
+                                  <ProtectedRoute adminOnly>
                                     <DataExport />
                                   </ProtectedRoute>
                                 }
@@ -642,7 +651,7 @@ function App() {
                               <Route
                                 path="/settings"
                                 element={
-                                  <ProtectedRoute>
+                                  <ProtectedRoute adminOnly>
                                     <Settings />
                                   </ProtectedRoute>
                                 }

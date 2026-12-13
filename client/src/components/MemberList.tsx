@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Edit2, Trash2, ChevronUp, ChevronDown, Users, UserPlus } from 'lucide-react';
 import { EmptyState } from './ui';
+import { useAuth } from './AuthContext';
 
 interface Member {
   id: number;
@@ -50,6 +51,7 @@ const SortableHeader = ({ label, columnId, sortBy, sortOrder, onSort }: Sortable
 };
 
 const MemberList = ({ members, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortChange }: MemberListProps) => {
+  const { isAdmin } = useAuth();
   const handleSortRequest = (columnId: string) => {
     const isAsc = sortBy === columnId && sortOrder === 'asc';
     onSortChange(columnId, isAsc ? 'desc' : 'asc');
@@ -62,11 +64,11 @@ const MemberList = ({ members, onEdit, onDelete, onAdd, sortBy, sortOrder, onSor
           icon={Users}
           title="No Members Yet"
           description="Start growing your library community by adding your first member!"
-          action={{
+          action={isAdmin ? {
             label: 'Add First Member',
             onClick: onAdd,
             icon: <UserPlus className="h-5 w-5" />,
-          }}
+          } : undefined}
         />
       </div>
     );
@@ -97,7 +99,7 @@ const MemberList = ({ members, onEdit, onDelete, onAdd, sortBy, sortOrder, onSor
                 />
               </th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-text-primary">Phone</th>
-              <th className="px-4 py-3 text-right text-sm font-semibold text-text-primary">Actions</th>
+              {isAdmin && <th className="px-4 py-3 text-right text-sm font-semibold text-text-primary">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -121,6 +123,7 @@ const MemberList = ({ members, onEdit, onDelete, onAdd, sortBy, sortOrder, onSor
                   </td>
                   <td className="px-4 py-3 text-text-secondary">{member.email}</td>
                   <td className="px-4 py-3 text-text-secondary">{member.phone || 'N/A'}</td>
+                  {isAdmin && (
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
                       <motion.button
@@ -143,6 +146,7 @@ const MemberList = ({ members, onEdit, onDelete, onAdd, sortBy, sortOrder, onSor
                       </motion.button>
                     </div>
                   </td>
+                  )}
                 </motion.tr>
               ))
             }
