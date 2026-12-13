@@ -355,17 +355,17 @@ describe('Validation Middleware', () => {
       );
     });
 
-    it('should reject password shorter than 6 characters for POST', () => {
+    it('should reject password shorter than 8 characters for POST', () => {
       mockRequest.body = {
         username: 'testuser',
-        password: '12345',
+        password: '1234567',
       };
 
       validateUser(mockRequest as AuthRequest, mockResponse as Response, nextFunction);
 
       expect(nextFunction).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: expect.stringContaining('at least 6 characters'),
+          message: expect.stringContaining('at least 8 characters'),
           statusCode: 400,
         })
       );
@@ -671,5 +671,29 @@ describe('normalizeIsbn', () => {
     const req: any = { body: { title: 'T', author: 'A', isbn: '978-0-306-40615-7' } };
     validateBook(req, {} as any, () => {});
     expect(req.body.isbn).toBe('9780306406157');
+  });
+
+  it('validateBook accepts metadata and rejects bad year / overlong text', () => {
+    const ok: any = { body: { title: 'T', author: 'A', published_year: 1999, shelf_location: ' Hall <b>2</b> ' } };
+    const next = jest.fn();
+    validateBook(ok, {} as any, next);
+    expect(next).toHaveBeenCalledWith();
+    expect(ok.body.shelf_location).toBe('Hall 2');
+    expect(ok.body.published_year).toBe(1999);
+    expect('publisher' in ok.body).toBe(false); // absent stays absent
+
+    for (const published_year of ['abc', -1, 1999.5, new Date().getFullYear() + 2]) {
+      const next2 = jest.fn();
+      validateBook({ body: { title: 'T', author: 'A', published_year } } as any, {} as any, next2);
+      expect(next2.mock.calls[0][0].statusCode).toBe(400);
+    }
+    const next3 = jest.fn();
+    validateBook({ body: { title: 'T', author: 'A', shelf_location: 'x'.repeat(101) } } as any, {} as any, next3);
+    expect(next3.mock.calls[0][0].statusCode).toBe(400);
+
+    const clear: any = { body: { title: 'T', author: 'A', published_year: '', notes: '  ' } };
+    validateBook(clear, {} as any, jest.fn());
+    expect(clear.body.published_year).toBeNull();
+    expect(clear.body.notes).toBeNull();
   });
 });

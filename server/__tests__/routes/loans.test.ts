@@ -480,4 +480,83 @@ describe('Loans Routes', () => {
       expect(response.body.data).toBeDefined();
     });
   });
+
+  describe('due dates and renewals', () => {
+    const admin = () => `Bearer ${adminToken}`;
+    const member = () => `Bearer ${memberToken}`;
+    let orig: any;
+    beforeAll(() => { orig = mockQuery.getMockImplementation(); });
+    afterEach(() => { mockQuery.mockImplementation(orig); });
+
+    it('borrow uses an explicit future due_date', async () => {
+      const seen: any[] = [];
+      mockQuery.mockImplementation(async (t: string, p?: any[]) => {
+        seen.push([t, p]);
+        if (t.includes('AND available RETURNING')) return { rows: [{ id: 1 }], rowCount: 1 };
+        if (t.startsWith('INSERT INTO loans')) return { rows: [{ id: 9 }], rowCount: 1 };
+        return { rows: [], rowCount: 0 };
+      });
+      const due = new Date(Date.now() + 3 * 86400000).toISOString();
+      const res = await request(app).post('/api/loans/borrow').set('Authorization', admin()).send({ book_id: 1, member_id: 1, due_date: due });
+      expect(res.status).toBe(201);
+      expect(seen.find(([t]) => t.startsWith('INSERT INTO loans'))[1][2].toISOString()).toBe(due);
+    });
+
+    it('borrow rejects a past due_date', async () => {
+      const res = await request(app).post('/api/loans/borrow').set('Authorization', admin())
+        .send({ book_id: 1, member_id: 1, due_date: '2000-01-01' });
+      expect(res.status).toBe(400);
+    });
+
+    it('renew extends from max(now, due) by the loan period and clears reminded_at', async () => {
+      const seen: any[] = [];
+      mockQuery.mockImplementation(async (t: string, p?: any[]) => { seen.push([t, p]); return { rows: [{ id: 4 }], rowCount: 1 }; });
+      const res = await request(app).post('/api/loans/4/renew').set('Authorization', admin()).send({});
+      expect(res.status).toBe(200);
+      const [sql, params] = seen.find(([t]) => t.startsWith('UPDATE loans'));
+      expect(sql).toMatch(/GREATEST\(CURRENT_TIMESTAMP, due_date\) \+ make_interval\(days => \$1\)/);
+      expect(sql).toMatch(/reminded_at = NULL/);
+      expect(sql).toMatch(/return_date IS NULL/);
+      expect(params).toEqual([14, '4']);
+    });
+
+    it('renew of a returned/missing loan -> 404', async () => {
+      mockQuery.mockImplementation(async () => ({ rows: [], rowCount: 0 }));
+      expect((await request(app).post('/api/loans/4/renew').set('Authorization', admin()).send({})).status).toBe(404);
+    });
+
+    it('member cannot renew', async () => {
+      expect((await request(app).post('/api/loans/4/renew').set('Authorization', member()).send({})).status).toBe(403);
+    });
+
+    it('GET filters by book_id and member_id', async () => {
+      const seen: any[] = [];
+      mockQuery.mockImplementation(async (t: string, p?: any[]) => {
+        seen.push([t, p]);
+        return /COUNT/.test(t) ? { rows: [{ count: '0' }] } : { rows: [] };
+      });
+      await request(app).get('/api/loans?book_id=3&member_id=5').set('Authorization', admin());
+      const [sql, params] = seen.find(([t]) => /LIMIT/.test(t));
+      expect(sql).toMatch(/loans\.book_id = \$1 AND loans\.member_id = \$2/);
+      expect(params.slice(0, 2)).toEqual([3, 5]);
+    });
+
+    it('GET rejects non-positive-integer filters', async () => {
+      expect((await request(app).get('/api/loans?book_id=abc').set('Authorization', admin())).status).toBe(400);
+      expect((await request(app).get('/api/loans?member_id=0').set('Authorization', admin())).status).toBe(400);
+    });
+
+    it('member scope wins over a member_id filter', async () => {
+      const seen: any[] = [];
+      mockQuery.mockImplementation(async (t: string, p?: any[]) => {
+        seen.push([t, p]);
+        if (t.includes('FROM members WHERE user_id')) return { rows: [{ id: 7 }] };
+        return /COUNT/.test(t) ? { rows: [{ count: '0' }] } : { rows: [] };
+      });
+      await request(app).get('/api/loans?member_id=5').set('Authorization', member());
+      const [sql, params] = seen.find(([t]) => /LIMIT/.test(t));
+      expect(sql).toMatch(/loans\.member_id = \$1 AND loans\.member_id = \$2/);
+      expect(params.slice(0, 2)).toEqual([7, 5]);
+    });
+  });
 });

@@ -494,6 +494,47 @@ describe('Books Routes', () => {
     });
   });
 
+  describe('metadata columns', () => {
+    const spy = async (fn: () => Promise<any>) => {
+      const seen: [string, any[] | undefined][] = [];
+      const base = queryFn;
+      queryFn = (t, p) => { seen.push([t, p]); return base(t, p); };
+      try { await fn(); } finally { queryFn = base; }
+      return seen;
+    };
+
+    it('POST stores metadata', async () => {
+      const seen = await spy(() => request(app).post('/api/books').set('Authorization', `Bearer ${adminToken}`)
+        .send({ title: 'T', author: 'A', publisher: 'P', published_year: 2001, shelf_location: 'S1', notes: 'N' }));
+      const [sql, params] = seen.find(([t]) => t.startsWith('INSERT INTO books'))!;
+      expect(sql).toMatch(/publisher, published_year, shelf_location, notes/);
+      expect(params).toEqual(['T', 'A', null, null, 'P', 2001, 'S1', 'N']);
+    });
+
+    it('POST rejects an invalid year', async () => {
+      await request(app).post('/api/books').set('Authorization', `Bearer ${adminToken}`)
+        .send({ title: 'T', author: 'A', published_year: 'abc' }).expect(400);
+    });
+
+    it('PUT only updates metadata that was sent', async () => {
+      const seen = await spy(() => request(app).put('/api/books/1').set('Authorization', `Bearer ${adminToken}`)
+        .send({ title: 'T', author: 'A' }));
+      expect(seen.find(([t]) => t.startsWith('UPDATE books'))![0]).not.toMatch(/publisher|notes/);
+      const seen2 = await spy(() => request(app).put('/api/books/1').set('Authorization', `Bearer ${adminToken}`)
+        .send({ title: 'T', author: 'A', notes: 'hi', published_year: null }));
+      const [sql, params] = seen2.find(([t]) => t.startsWith('UPDATE books'))!;
+      expect(sql).toMatch(/published_year = \$7, notes = \$8/);
+      expect(params!.slice(5)).toEqual(['1', null, 'hi']);
+    });
+
+    it('GET search includes shelf_location and allows sortBy=created_at', async () => {
+      const seen = await spy(() => request(app).get('/api/books?search=hall&sortBy=CREATED_AT&sortOrder=desc').set('Authorization', `Bearer ${adminToken}`));
+      const sql = seen.map(([t]) => t).find(t => /LIMIT/.test(t))!;
+      expect(sql).toMatch(/LOWER\(b\.shelf_location\) LIKE/);
+      expect(sql).toMatch(/ORDER BY b\.created_at DESC/);
+    });
+  });
+
   describe('availability is loan-owned', () => {
     it('PUT ignores available', async () => {
       const sqls: string[] = [];

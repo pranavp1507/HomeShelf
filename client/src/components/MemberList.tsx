@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Edit2, Trash2, ChevronUp, ChevronDown, Users, UserPlus } from 'lucide-react';
-import { EmptyState } from './ui';
+import { EmptyState, Modal } from './ui';
+import LoanHistory from './LoanHistory';
 import { useAuth } from './AuthContext';
 
 interface Member {
@@ -52,6 +54,7 @@ const SortableHeader = ({ label, columnId, sortBy, sortOrder, onSort }: Sortable
 
 const MemberList = ({ members, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortChange }: MemberListProps) => {
   const { isAdmin } = useAuth();
+  const [historyFor, setHistoryFor] = useState<Member | null>(null);
   const handleSortRequest = (columnId: string) => {
     const isAsc = sortBy === columnId && sortOrder === 'asc';
     onSortChange(columnId, isAsc ? 'desc' : 'asc');
@@ -126,6 +129,9 @@ const MemberList = ({ members, onEdit, onDelete, onAdd, sortBy, sortOrder, onSor
                   {isAdmin && (
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
+                      <button type="button" onClick={() => setHistoryFor(member)} className="text-primary text-sm underline">
+                        Loans
+                      </button>
                       <motion.button
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.9 }}
@@ -153,6 +159,9 @@ const MemberList = ({ members, onEdit, onDelete, onAdd, sortBy, sortOrder, onSor
           </tbody>
         </table>
       </div>
+      <Modal open={!!historyFor} onClose={() => setHistoryFor(null)} title={`Loans — ${historyFor?.name ?? ''}`} size="lg">
+        {historyFor && <LoanHistory memberId={historyFor.id} compact />}
+      </Modal>
     </div>
   );
 };

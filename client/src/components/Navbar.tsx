@@ -18,11 +18,13 @@ import {
   Sparkles,
   Download,
   Settings,
+  KeyRound,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useOnboarding } from './OnboardingContext';
 import { config } from '../config';
 import { Button } from './ui';
+import ChangePasswordDialog from './ChangePasswordDialog';
 
 interface NavbarProps {
   toggleColorMode: () => void;
@@ -35,6 +37,7 @@ const Navbar = ({ toggleColorMode, currentMode }: NavbarProps) => {
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
 
   useEffect(() => {
     const checkMobile = () => {
@@ -137,6 +140,15 @@ const Navbar = ({ toggleColorMode, currentMode }: NavbarProps) => {
                       className="text-white hover:bg-primary-dark"
                     >
                       Tour
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setPwOpen(true)}
+                      icon={<KeyRound className="h-4 w-4" />}
+                      className="text-white hover:bg-primary-dark"
+                    >
+                      Change password
                     </Button>
                     <Button
                       variant="ghost"
@@ -252,6 +264,16 @@ const Navbar = ({ toggleColorMode, currentMode }: NavbarProps) => {
                         <span>Take Tour</span>
                       </button>
                       <button
+                        onClick={() => {
+                          setPwOpen(true);
+                          setDrawerOpen(false);
+                        }}
+                        className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-background-secondary transition-colors text-primary w-full"
+                      >
+                        <KeyRound className="h-5 w-5" />
+                        <span>Change password</span>
+                      </button>
+                      <button
                         onClick={handleLogout}
                         className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-red-600 dark:text-red-400 w-full"
                       >
@@ -275,6 +297,7 @@ const Navbar = ({ toggleColorMode, currentMode }: NavbarProps) => {
           </>
         )}
       </AnimatePresence>
+      <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} />
     </>
   );
 };

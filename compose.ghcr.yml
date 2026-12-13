@@ -68,7 +68,8 @@ services:
 
       # Overdue Notifications
       ENABLE_OVERDUE_CHECKS: ${ENABLE_OVERDUE_CHECKS:-true}
-      OVERDUE_CHECK_INTERVAL: ${OVERDUE_CHECK_INTERVAL:-60}
+      REMINDER_CRON: ${REMINDER_CRON:-0 9 * * *}
+      LOAN_PERIOD_DAYS: ${LOAN_PERIOD_DAYS:-14}
     ports:
       - "${SERVER_PORT:-3001}:3001"
     volumes:

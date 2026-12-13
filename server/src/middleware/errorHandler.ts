@@ -78,7 +78,7 @@ export const errorHandler = (
   }
 
   // PostgreSQL invalid text representation (e.g. non-numeric id)
-  if ('code' in err && err.code === '22P02') {
+  if ('code' in err && (err.code === '22P02' || err.code === '22003')) {
     error = new AppError('Invalid parameter', 400);
   }
 

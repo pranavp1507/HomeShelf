@@ -24,9 +24,8 @@ const Login = () => {
   };
 
   const validatePasswordField = (value: string): string | null => {
-    const requiredError = validateRequired(value, 'Password');
-    if (requiredError) return requiredError;
-    return validateMinLength(value, 6, 'Password');
+    // No minimum on login: accounts created under the old 6-char rule must still be able to sign in.
+    return validateRequired(value, 'Password');
   };
 
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -64,6 +64,10 @@ router.get('/books',
       b.title,
       b.author,
       b.isbn,
+      b.publisher,
+      b.published_year,
+      b.shelf_location,
+      b.notes,
       b.available,
       b.cover_image_path,
       b.created_at,
@@ -97,7 +101,7 @@ router.get('/books',
 
     const { rows } = await query(queryText, params);
 
-    const headers = ['id', 'title', 'author', 'isbn', 'available', 'cover_image_path', 'categories', 'created_at'];
+    const headers = ['id', 'title', 'author', 'isbn', 'publisher', 'published_year', 'shelf_location', 'notes', 'available', 'cover_image_path', 'categories', 'created_at'];
     const csv = convertToCSV(rows, headers);
 
     // Add UTF-8 BOM for Excel compatibility with Unicode characters (Malayalam, etc.)

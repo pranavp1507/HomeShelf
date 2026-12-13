@@ -370,6 +370,15 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
                   onSort={handleSortRequest}
                 />
               </th>
+              <th className="px-4 py-3 text-left text-sm">
+                <SortableHeader
+                  label="Added"
+                  columnId="created_at"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSortRequest}
+                />
+              </th>
               {isAdmin && <th className="px-4 py-3 text-right text-sm font-semibold text-text-primary">Actions</th>}
             </tr>
           </thead>
@@ -433,6 +442,7 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
                       {book.available ? 'Available' : 'Borrowed'}
                     </Badge>
                   </td>
+                  <td className="px-4 py-3 text-text-secondary text-sm">{book.created_at ? new Date(book.created_at).toLocaleDateString() : ''}</td>
                   {isAdmin && (
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">

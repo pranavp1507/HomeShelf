@@ -1,6 +1,7 @@
 import { Modal, Badge, Button } from './ui';
 import { BookOpen, User, Hash, Tag, Clock, Edit, Trash2, BookPlus, BookCheck } from 'lucide-react';
 import { config } from '../config';
+import LoanHistory from './LoanHistory';
 
 interface Category {
   id: number;
@@ -16,6 +17,10 @@ interface Book {
   cover_image_path?: string;
   description?: string;
   categories?: Category[];
+  publisher?: string | null;
+  published_year?: number | null;
+  shelf_location?: string | null;
+  notes?: string | null;
   created_at?: string;
 }
 
@@ -98,6 +103,15 @@ const BookDetailModal = ({
             </div>
           )}
 
+          {([['Publisher', book.publisher], ['Year', book.published_year], ['Shelf', book.shelf_location]] as const).map(([label, v]) =>
+            v ? (
+              <div key={label} className="text-text-secondary">
+                <p className="text-xs text-text-tertiary uppercase">{label}</p>
+                <p>{v}</p>
+              </div>
+            ) : null
+          )}
+
           {/* Categories */}
           {book.categories && book.categories.length > 0 && (
             <div>
@@ -122,6 +136,13 @@ const BookDetailModal = ({
               <p className="text-text-secondary leading-relaxed whitespace-pre-wrap">
                 {book.description}
               </p>
+            </div>
+          )}
+
+          {book.notes && (
+            <div>
+              <h3 className="text-lg font-semibold text-text-primary mb-2">Notes</h3>
+              <p className="text-text-secondary leading-relaxed whitespace-pre-wrap">{book.notes}</p>
             </div>
           )}
 
@@ -187,6 +208,11 @@ const BookDetailModal = ({
                 Delete
               </Button>
             )}
+          </div>
+
+          <div>
+            <h3 className="font-semibold mt-6 mb-2 text-text-primary">Loan history</h3>
+            <LoanHistory bookId={book.id} compact />
           </div>
         </div>
       </div>

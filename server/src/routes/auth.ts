@@ -9,10 +9,11 @@ import rateLimit from 'express-rate-limit';
 import { query, pool } from '../db';
 import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
-import { validateUser } from '../middleware/validation';
+import { validateUser, MIN_PASSWORD_LENGTH } from '../middleware/validation';
 import { AuthRequest } from '../types/express';
 import { User, UserResponse, LoginRequest } from '../types/user';
 import config from '../config';
+import { sendMail } from '../utils/mailer';
 
 const router = express.Router();
 
@@ -144,9 +145,19 @@ router.post('/forgot-password', loginLimiter, asyncHandler(async (req: AuthReque
     [hashedToken, expiresAt, user.id]
   );
 
-  // NOTE: In production, you would send an email here with the reset link
-  // For development, we'll return the token in the response
-  // Example reset URL: http://localhost:3000/reset-password?token=RESET_TOKEN
+  // Email the link to the linked member (placeholder @library.app addresses are skipped).
+  // Not awaited: SMTP latency must not make existing and unknown usernames distinguishable.
+  const { rows: linked } = await query<{ email: string }>('SELECT email FROM members WHERE user_id = $1', [user.id]);
+  const email = linked[0]?.email;
+  if (email && !email.toLowerCase().endsWith('@library.app')) {
+    void sendMail(
+      email,
+      `${config.libraryName}: password reset`,
+      `Someone asked to reset the password for "${user.username}".\n\n` +
+      `Reset link (valid 1 hour):\n${config.clientUrl}/reset-password?token=${resetToken}\n\n` +
+      `If this wasn't you, ignore this email.`
+    );
+  }
 
   res.json({
     message: 'If a user with that username exists, a password reset link has been generated.',
@@ -163,8 +174,8 @@ router.post('/reset-password', loginLimiter, asyncHandler(async (req: AuthReques
     throw new AppError('Token and new password are required', 400);
   }
 
-  if (newPassword.length < 6) {
-    throw new AppError('Password must be at least 6 characters', 400);
+  if (String(newPassword).length < MIN_PASSWORD_LENGTH) {
+    throw new AppError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
   }
 
   // Hash the provided token to compare with stored hash
@@ -194,6 +205,21 @@ router.post('/reset-password', loginLimiter, asyncHandler(async (req: AuthReques
     message: 'Password reset successfully. You can now log in with your new password.',
     username: user.username
   });
+}));
+
+// Change own password (any authenticated user). 400, not 401, on wrong current password so the client doesn't treat it as an expired session.
+router.put('/password', loginLimiter, authUtils.authenticateToken, asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { currentPassword, newPassword } = req.body;
+  if (!currentPassword || !newPassword) throw new AppError('Current and new password are required', 400);
+  if (String(newPassword).length < MIN_PASSWORD_LENGTH) {
+    throw new AppError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
+  }
+  const { rows } = await query<Pick<User, 'password_hash'>>('SELECT password_hash FROM users WHERE id = $1', [req.user!.userId]);
+  if (!rows.length || !(await authUtils.comparePasswords(String(currentPassword), rows[0].password_hash))) {
+    throw new AppError('Current password is incorrect', 400);
+  }
+  await query('UPDATE users SET password_hash = $1 WHERE id = $2', [await authUtils.hashPassword(String(newPassword)), req.user!.userId]);
+  res.json({ message: 'Password changed' });
 }));
 
 export default router;

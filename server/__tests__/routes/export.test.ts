@@ -216,7 +216,7 @@ describe('Export Routes', () => {
       expect(response.headers['content-type']).toBe('text/csv; charset=utf-8');
       expect(response.headers['content-disposition']).toContain('attachment');
       expect(response.headers['content-disposition']).toContain('books_export.csv');
-      expect(response.text).toContain('id,title,author,isbn,available,cover_image_path,categories,created_at');
+      expect(response.text).toContain('id,title,author,isbn,publisher,published_year,shelf_location,notes,available,cover_image_path,categories,created_at');
       expect(response.text).toContain('The Great Gatsby');
       expect(response.text).toContain('F. Scott Fitzgerald');
     });
@@ -276,7 +276,7 @@ describe('Export Routes', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
-      expect(response.text).toContain('id,title,author,isbn,available,cover_image_path,categories,created_at');
+      expect(response.text).toContain('id,title,author,isbn,publisher,published_year,shelf_location,notes,available,cover_image_path,categories,created_at');
     });
 
     it('should handle null values in CSV', async () => {

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { config } from '../config';
-import { Upload, Search, X, Image as ImageIcon } from 'lucide-react';
+import { Upload, Search, X, Image as ImageIcon, ScanBarcode } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { Modal, Button, Input, MultiSelect, type MultiSelectOption } from './ui';
 import { apiFetch } from '../utils/api';
+import IsbnScanner, { useScannerSupported } from './IsbnScanner';
 
 interface Category {
   id: number;
@@ -19,6 +20,10 @@ interface Book {
   cover_image_path?: string;
   description?: string;
   categories?: Category[];
+  publisher?: string | null;
+  published_year?: number | null;
+  shelf_location?: string | null;
+  notes?: string | null;
 }
 
 interface BookFormProps {
@@ -39,6 +44,8 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
   const { token } = useAuth();
+  const [scanOpen, setScanOpen] = useState(false);
+  const canScan = useScannerSupported();
 
   useEffect(() => {
     if (bookToEdit) {
@@ -56,8 +63,9 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
     fetchAllCategories();
   }, [bookToEdit, open, token]);
 
-  const handleLookup = async () => {
-    if (!lookupIsbn) return;
+  const handleLookup = async (isbnArg?: string) => {
+    const isbn = isbnArg ?? lookupIsbn;
+    if (!isbn) return;
 
     setLookupLoading(true);
     try {
@@ -67,7 +75,7 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ isbn: lookupIsbn }),
+        body: JSON.stringify({ isbn }),
       });
       if (!response.ok) {
         throw new Error((await response.json()).error || 'Failed to lookup ISBN');
@@ -77,8 +85,10 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
         ...prev,
         title: data.title || '',
         author: data.author || '',
-        isbn: lookupIsbn,
+        isbn,
         description: data.description || '',
+        publisher: data.publisher || prev.publisher,
+        published_year: data.published_year ?? prev.published_year,
       }));
       setCoverPreview(data.coverUrl || null);
     } catch (error) {
@@ -130,6 +140,11 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
     try {
       const bookDataWithCategories = {
         ...book,
+        // server only updates keys that are sent; null clears, so never send '' / undefined for cleared fields
+        publisher: book.publisher?.trim() || null,
+        published_year: book.published_year ?? null,
+        shelf_location: book.shelf_location?.trim() || null,
+        notes: book.notes?.trim() || null,
         categoryIds: selectedCategories.map(cat => cat.id),
       };
 
@@ -165,7 +180,7 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${token}`,
             },
-            body: JSON.stringify({ ...submittedBook, cover_image_path: null }),
+            body: JSON.stringify({ ...submittedBook, cover_image_path: null, categoryIds: bookDataWithCategories.categoryIds }),
           });
 
           if (!response.ok) {
@@ -205,13 +220,24 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
           <div className="flex items-end">
             <Button
               type="button"
-              onClick={handleLookup}
+              onClick={() => handleLookup()}
               variant="outline"
               loading={lookupLoading}
               icon={<Search className="h-5 w-5" />}
             >
               Lookup
             </Button>
+            {canScan && (
+              <Button
+                type="button"
+                variant="outline"
+                className="ml-2"
+                onClick={() => setScanOpen(true)}
+                icon={<ScanBarcode className="h-5 w-5" />}
+              >
+                Scan
+              </Button>
+            )}
           </div>
         </div>
 
@@ -243,6 +269,31 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
           fullWidth
         />
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="sm:col-span-2">
+            <Input label="Publisher" name="publisher" maxLength={255} value={book.publisher || ''} onChange={handleChange} fullWidth />
+          </div>
+          <Input
+            type="number"
+            label="Year"
+            min={0}
+            max={new Date().getFullYear() + 1}
+            value={book.published_year ?? ''}
+            onChange={(e) => setBook(b => ({ ...b, published_year: e.target.value ? Number(e.target.value) : null }))}
+            fullWidth
+          />
+        </div>
+
+        <Input
+          label="Shelf location"
+          name="shelf_location"
+          maxLength={100}
+          placeholder="e.g. Living room, shelf 2"
+          value={book.shelf_location || ''}
+          onChange={handleChange}
+          fullWidth
+        />
+
         {/* Description */}
         <div>
           <label htmlFor="description" className="block text-sm font-medium text-text-primary mb-2">
@@ -260,6 +311,19 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
           <p className="mt-1 text-xs text-text-tertiary">
             Optional. This description will be displayed in the book details view.
           </p>
+        </div>
+
+        <div>
+          <label htmlFor="notes" className="block text-sm font-medium text-text-primary mb-2">Notes</label>
+          <textarea
+            id="notes"
+            name="notes"
+            value={book.notes || ''}
+            onChange={handleChange}
+            rows={3}
+            maxLength={5000}
+            className="w-full px-4 py-2 rounded-lg border border-border bg-background text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-y"
+          />
         </div>
 
         {/* Categories */}
@@ -352,6 +416,11 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
           </Button>
         </div>
       </form>
+      <IsbnScanner
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onDetected={code => { const isbn = code.replace(/[-\s]/g, '').toUpperCase(); setLookupIsbn(isbn); handleLookup(isbn); }}
+      />
     </Modal>
   );
 };

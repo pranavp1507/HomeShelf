@@ -8,6 +8,7 @@ import { query, pool } from '../db';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
 import { validateLoan, validatePagination } from '../middleware/validation';
 import { AuthRequest } from '../types/express';
+import config from '../config';
 import { Loan, LoanWithDetails, LoanQueryParams } from '../types/loan';
 
 const router = express.Router();
@@ -16,11 +17,20 @@ interface CountResult {
   count: string;
 }
 
+function parseFutureDate(value: unknown): Date {
+  const d = new Date(String(value));
+  if (isNaN(d.getTime()) || d <= new Date()) throw new AppError('due_date must be a valid future date', 400);
+  return d;
+}
+
 // Borrow a book
 router.post('/borrow',
   validateLoan,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { book_id, member_id } = req.body;
+    const due = req.body.due_date !== undefined
+      ? parseFutureDate(req.body.due_date)
+      : new Date(Date.now() + config.loanPeriodDays * 86400000);
 
     const client = await pool.connect();
     try {
@@ -38,10 +48,9 @@ router.post('/borrow',
           : new AppError('Book not found', 404);
       }
 
-      // Record the loan with a due date 14 days from now
       const loanResult = await client.query<Loan>(
-        'INSERT INTO loans (book_id, member_id, due_date) VALUES ($1, $2, CURRENT_TIMESTAMP + INTERVAL \'14 days\') RETURNING *',
-        [book_id, member_id]
+        'INSERT INTO loans (book_id, member_id, due_date) VALUES ($1, $2, $3) RETURNING *',
+        [book_id, member_id, due]
       );
 
       await client.query('COMMIT');
@@ -94,6 +103,22 @@ router.post('/return',
   })
 );
 
+// Renew an active loan (admin-only via adminForWrites). GREATEST ignores NULL due_date in Postgres.
+router.post('/:id/renew', asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+  const explicit = req.body?.due_date !== undefined;
+  const { rows } = explicit
+    ? await query<Loan>(
+        'UPDATE loans SET due_date = $1, reminded_at = NULL WHERE id = $2 AND return_date IS NULL RETURNING *',
+        [parseFutureDate(req.body.due_date), id])
+    : await query<Loan>(
+        `UPDATE loans SET due_date = GREATEST(CURRENT_TIMESTAMP, due_date) + make_interval(days => $1), reminded_at = NULL
+         WHERE id = $2 AND return_date IS NULL RETURNING *`,
+        [config.loanPeriodDays, id]);
+  if (rows.length === 0) throw new AppError('Active loan not found', 404);
+  res.json(rows[0]);
+}));
+
 // Get loan history with pagination, filtering, and search
 router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { page, limit, status, search } = req.query as LoanQueryParams;
@@ -106,6 +131,9 @@ router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: R
   let queryText = `
     SELECT
       loans.id,
+      loans.book_id,
+      loans.member_id,
+      members.email AS member_email,
       loans.borrow_date,
       loans.due_date,
       loans.return_date,
@@ -127,6 +155,17 @@ router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: R
     }
     conditions.push(`loans.member_id = $${paramIndex}`);
     params.push(own[0].id);
+    paramIndex++;
+  }
+
+  // Optional filters; ANDed after member scoping so a member can never widen their view
+  for (const [key, col] of [['book_id', 'loans.book_id'], ['member_id', 'loans.member_id']] as const) {
+    const raw = req.query[key];
+    if (raw === undefined) continue;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n <= 0) throw new AppError(`${key} must be a positive integer`, 400);
+    conditions.push(`${col} = $${paramIndex}`);
+    params.push(n);
     paramIndex++;
   }
 
