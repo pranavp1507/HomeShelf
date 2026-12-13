@@ -93,16 +93,14 @@ describe('Loans Routes', () => {
         return { rows: [{ count: '3' }] };
       }
 
-      // Handle SELECT for book availability (for borrow)
-      if (text.includes('SELECT available FROM books')) {
-        const bookId = params![0];
-        if (bookId === 999) {
-          return { rows: [] }; // Book not found
-        }
-        if (bookId === 2) {
-          return { rows: [{ available: false }] }; // Book unavailable
-        }
-        return { rows: [{ available: true }] }; // Book available
+      // Atomic claim of an available book (for borrow)
+      if (text.includes('UPDATE books SET available = FALSE WHERE id = $1 AND available')) {
+        return params![0] === 1 ? { rows: [{ id: 1 }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      }
+
+      // Existence check when the claim fails
+      if (text.includes('SELECT 1 FROM books WHERE id')) {
+        return params![0] === 999 ? { rows: [] } : { rows: [{ '?column?': 1 }] };
       }
 
       // Handle INSERT loan

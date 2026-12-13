@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Trash2, CheckCircle, XCircle, Tag, Download } from 'lucide-react';
+import { X, Trash2, Tag, Download } from 'lucide-react';
 import { Button } from './ui';
 import { useState } from 'react';
 import { Modal, MultiSelect } from './ui';
@@ -13,8 +13,6 @@ interface BulkActionsToolbarProps {
   selectedCount: number;
   onClearSelection: () => void;
   onDelete: () => void;
-  onMarkAvailable: () => void;
-  onMarkBorrowed: () => void;
   onAddCategories: (categoryIds: number[]) => void;
   onRemoveCategories: (categoryIds: number[]) => void;
   onExport: () => void;
@@ -25,8 +23,6 @@ const BulkActionsToolbar = ({
   selectedCount,
   onClearSelection,
   onDelete,
-  onMarkAvailable,
-  onMarkBorrowed,
   onAddCategories,
   onRemoveCategories,
   onExport,
@@ -75,26 +71,6 @@ const BulkActionsToolbar = ({
 
               {/* Action buttons */}
               <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<CheckCircle className="h-4 w-4" />}
-                  onClick={onMarkAvailable}
-                  title="Mark as Available"
-                >
-                  <span className="hidden sm:inline">Available</span>
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<XCircle className="h-4 w-4" />}
-                  onClick={onMarkBorrowed}
-                  title="Mark as Borrowed"
-                >
-                  <span className="hidden sm:inline">Borrowed</span>
-                </Button>
-
                 <Button
                   variant="secondary"
                   size="sm"

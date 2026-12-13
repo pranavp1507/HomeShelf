@@ -493,6 +493,32 @@ describe('Books Routes', () => {
     });
   });
 
+  describe('availability is loan-owned', () => {
+    it('PUT ignores available', async () => {
+      const sqls: string[] = [];
+      const base = queryFn;
+      queryFn = (text, params) => { sqls.push(text); return base(text, params); };
+      try {
+        await request(app)
+          .put('/api/books/1')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ title: 'T', author: 'A', available: false })
+          .expect(200);
+      } finally {
+        queryFn = base;
+      }
+      expect(sqls.find(s => s.startsWith('UPDATE books SET title'))).not.toMatch(/available/);
+    });
+
+    it('bulk-update-availability is gone', async () => {
+      const res = await request(app)
+        .post('/api/books/bulk-update-availability')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ bookIds: [1], available: true });
+      expect(res.status).toBe(404);
+    });
+  });
+
   describe('DELETE /api/books/:id', () => {
     it('should delete a book', async () => {
       const response = await request(app)

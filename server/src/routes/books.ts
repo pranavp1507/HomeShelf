@@ -221,7 +221,7 @@ router.post('/', validateBook, asyncHandler(async (req: AuthRequest, res: Respon
 // Update a book
 router.put('/:id', validateBook, asyncHandler(async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
-  const { title, author, isbn, available, cover_image_path, description, categoryIds } = req.body;
+  const { title, author, isbn, cover_image_path, description, categoryIds } = req.body;
 
   const client = await pool.connect();
   try {
@@ -231,15 +231,14 @@ router.put('/:id', validateBook, asyncHandler(async (req: AuthRequest, res: Resp
     const { rows: oldBookRows } = await client.query<Book>('SELECT cover_image_path FROM books WHERE id = $1', [id]);
 
     if (oldBookRows.length === 0) {
-      await client.query('ROLLBACK');
       throw new AppError('Book not found', 404);
     }
 
     const oldCoverPath = oldBookRows[0].cover_image_path;
 
     const { rows } = await client.query<Book>(
-      'UPDATE books SET title = $1, author = $2, isbn = $3, available = $4, cover_image_path = $5, description = $6 WHERE id = $7 RETURNING *',
-      [title, author, isbn || null, available !== undefined ? available : true, cover_image_path || null, description || null, id]
+      'UPDATE books SET title = $1, author = $2, isbn = $3, cover_image_path = $4, description = $5 WHERE id = $6 RETURNING *',
+      [title, author, isbn || null, cover_image_path || null, description || null, id]
     );
 
     const updatedBook = rows[0];
@@ -518,34 +517,6 @@ router.post('/bulk-delete', authUtils.checkAdmin, asyncHandler(async (req: AuthR
   } finally {
     client.release();
   }
-}));
-
-// Bulk update availability
-router.post('/bulk-update-availability', authUtils.checkAdmin, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { bookIds, available } = req.body;
-
-  if (!Array.isArray(bookIds) || bookIds.length === 0) {
-    throw new AppError('Book IDs array is required', 400);
-  }
-
-  if (typeof available !== 'boolean') {
-    throw new AppError('Available must be a boolean value', 400);
-  }
-
-  // Validate all IDs are numbers
-  if (!bookIds.every(id => typeof id === 'number')) {
-    throw new AppError('All book IDs must be numbers', 400);
-  }
-
-  const { rowCount } = await query(
-    'UPDATE books SET available = $1 WHERE id = ANY($2)',
-    [available, bookIds]
-  );
-
-  res.json({
-    message: `Successfully updated ${rowCount} books`,
-    updatedCount: rowCount
-  });
 }));
 
 // Bulk add categories

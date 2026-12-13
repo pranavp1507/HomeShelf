@@ -12,10 +12,6 @@ import { Loan, LoanWithDetails, LoanQueryParams } from '../types/loan';
 
 const router = express.Router();
 
-interface AvailableResult {
-  available: boolean;
-}
-
 interface CountResult {
   count: string;
 }
@@ -30,18 +26,16 @@ router.post('/borrow',
     try {
       await client.query('BEGIN');
 
-      // Check if book is available
-      const bookResult = await client.query<AvailableResult>(
-        'SELECT available FROM books WHERE id = $1',
+      // Atomically claim the book; the partial unique index backstops this
+      const claimed = await client.query<{ id: number }>(
+        'UPDATE books SET available = FALSE WHERE id = $1 AND available RETURNING id',
         [book_id]
       );
-      if (bookResult.rows.length === 0) {
-        await client.query('ROLLBACK');
-        throw new AppError('Book not found', 404);
-      }
-      if (!bookResult.rows[0].available) {
-        await client.query('ROLLBACK');
-        throw new AppError('Book is currently not available', 409);
+      if (claimed.rows.length === 0) {
+        const exists = await client.query('SELECT 1 FROM books WHERE id = $1', [book_id]);
+        throw exists.rows.length
+          ? new AppError('Book is currently not available', 409)
+          : new AppError('Book not found', 404);
       }
 
       // Record the loan with a due date 14 days from now
@@ -49,9 +43,6 @@ router.post('/borrow',
         'INSERT INTO loans (book_id, member_id, due_date) VALUES ($1, $2, CURRENT_TIMESTAMP + INTERVAL \'14 days\') RETURNING *',
         [book_id, member_id]
       );
-
-      // Update book availability
-      await client.query('UPDATE books SET available = FALSE WHERE id = $1', [book_id]);
 
       await client.query('COMMIT');
       res.status(201).json(loanResult.rows[0]);
@@ -81,7 +72,6 @@ router.post('/return',
       );
 
       if (loanResult.rows.length === 0) {
-        await client.query('ROLLBACK');
         throw new AppError('No active loan found for this book', 404);
       }
 

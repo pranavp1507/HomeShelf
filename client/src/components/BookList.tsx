@@ -159,30 +159,6 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
     }
   };
 
-  const handleBulkUpdateAvailability = async (available: boolean) => {
-    const bookIds = Array.from(selectedBookIds);
-
-    try {
-      const response = await apiFetch(`${config.apiUrl}/books/bulk-update-availability`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ bookIds, available }),
-      });
-
-      if (!response.ok) throw new Error('Failed to update books');
-
-      const result = await response.json();
-      setNotification?.({ open: true, message: result.message, severity: 'success' });
-      clearBulkSelection();
-      onRefresh?.();
-    } catch (error: any) {
-      setNotification?.({ open: true, message: error.message, severity: 'error' });
-    }
-  };
-
   const handleBulkAddCategories = async (categoryIds: number[]) => {
     const bookIds = Array.from(selectedBookIds);
 
@@ -506,8 +482,6 @@ const BookList = ({ books, onEdit, onDelete, onAdd, sortBy, sortOrder, onSortCha
           selectedCount={selectedBookIds.size}
           onClearSelection={clearBulkSelection}
           onDelete={handleBulkDelete}
-          onMarkAvailable={() => handleBulkUpdateAvailability(true)}
-          onMarkBorrowed={() => handleBulkUpdateAvailability(false)}
           onAddCategories={handleBulkAddCategories}
           onRemoveCategories={handleBulkRemoveCategories}
           onExport={handleBulkExport}
