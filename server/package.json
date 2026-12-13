@@ -14,7 +14,7 @@
     "test:load:traefik": "cross-env API_URL=https://local.test TEST_USERNAME=pranav TEST_PASSWORD=pranav k6 run __tests__/load/k6-tests.js",
     "test:smoke": "k6 run __tests__/load/smoke-test.js",
     "test:smoke:traefik": "cross-env API_URL=https://local.test TEST_USERNAME=pranav TEST_PASSWORD=pranav k6 run __tests__/load/smoke-test.js",
-    "migrate": "sleep 10; node-pg-migrate up",
+    "migrate": "node-pg-migrate up",
     "type-check": "tsc --noEmit"
   },
   "keywords": [],

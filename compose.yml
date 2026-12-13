@@ -60,7 +60,7 @@ services:
 
       # JWT Secret - IMPORTANT: Change this in production!
       # Generate one using: openssl rand -hex 32
-      JWT_SECRET: ${JWT_SECRET:-1ab773f62875b39683177b36ce4bbb18fed5bd539618c53b732c07e2eb941f29}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required (32+ chars)}
 
       # Google Books API (Optional)
       # Get your API key from: https://console.cloud.google.com/apis/credentials

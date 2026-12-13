@@ -1,13 +1,11 @@
 #!/bin/sh
-# Exit immediately if a command exits with a non-zero status.
 set -e
 
-# Run database migrations
 echo "Running database migrations..."
-pnpm run migrate
+i=0
+until node_modules/.bin/node-pg-migrate up; do
+  i=$((i+1)); [ "$i" -ge 30 ] && { echo "migrations failed after 30 tries" >&2; exit 1; }
+  echo "migrate failed (DB not ready?), retry $i/30 in 2s"; sleep 2
+done
 
-# Start the server
-echo "Waiting for database to be ready..."
-sleep 10
-echo "Starting the server..."
 exec node dist/index.js
