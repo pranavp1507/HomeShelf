@@ -79,7 +79,7 @@ const config: Config = {
   // Features
   overdueChecksEnabled: process.env.ENABLE_OVERDUE_CHECKS !== 'false',
   reminderCron: process.env.REMINDER_CRON || '0 9 * * *',
-  loanPeriodDays: parseInt(process.env.LOAN_PERIOD_DAYS || '14', 10),
+  loanPeriodDays: Number(process.env.LOAN_PERIOD_DAYS) > 0 ? Math.floor(Number(process.env.LOAN_PERIOD_DAYS)) : 14,
 
   // Branding
   libraryName: process.env.LIBRARY_NAME || 'Library Management System',

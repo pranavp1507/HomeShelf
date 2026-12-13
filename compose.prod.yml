@@ -83,6 +83,7 @@ services:
       # Overdue Notifications
       ENABLE_OVERDUE_CHECKS: ${ENABLE_OVERDUE_CHECKS:-true}
       REMINDER_CRON: ${REMINDER_CRON:-0 9 * * *}
+      LOAN_PERIOD_DAYS: ${LOAN_PERIOD_DAYS:-14}
 
       # Error Monitoring (Optional - Sentry)
       SENTRY_DSN: ${SENTRY_DSN:-}

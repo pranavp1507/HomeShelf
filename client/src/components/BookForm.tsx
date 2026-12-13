@@ -180,7 +180,7 @@ const BookForm = ({ open, onClose, onSubmit, bookToEdit }: BookFormProps) => {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${token}`,
             },
-            body: JSON.stringify({ ...submittedBook, cover_image_path: null }),
+            body: JSON.stringify({ ...submittedBook, cover_image_path: null, categoryIds: bookDataWithCategories.categoryIds }),
           });
 
           if (!response.ok) {
