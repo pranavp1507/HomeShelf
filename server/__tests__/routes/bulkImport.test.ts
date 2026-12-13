@@ -1,4 +1,5 @@
 import request from 'supertest';
+import nock from 'nock';
 import { generateToken } from '../../src/utils/authUtils';
 
 const mockQuery = jest.fn();
@@ -42,4 +43,15 @@ it('member import: a failing row does not poison later rows', async () => {
     .attach('file', Buffer.from(csv), 'm.csv');
   expect(res.body.imported).toBe(2);
   expect(res.body.errors).toHaveLength(1);
+});
+
+it('invalid ISBN row is rejected before any cover download', async () => {
+  const scope = nock('https://img.test').get('/c.png').reply(200, Buffer.from('png'));
+  mockQuery.mockImplementation(async () => ({ rows: [], rowCount: 0 }));
+  const csv = 'title,author,isbn,cover_image_url\nT,A,123,https://img.test/c.png\n';
+  const res = await request(createApp()).post('/api/books/bulk-import').set('Authorization', admin)
+    .attach('file', Buffer.from(csv), 'i.csv');
+  expect(res.body.errors.join('\n')).toContain('Row 2: Invalid ISBN');
+  expect(scope.isDone()).toBe(false);
+  nock.cleanAll();
 });

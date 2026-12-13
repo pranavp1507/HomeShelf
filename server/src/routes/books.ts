@@ -349,6 +349,8 @@ router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: A
     const line = index + 2; // CSV line number (header is line 1)
     const { title, author, isbn, description, cover_image_path, cover_image_url, categories } = record;
     if (!title || !author) { errors.push(`Row ${line}: Missing required field (title/author)`); continue; }
+    const cleanIsbn = isbn ? normalizeIsbn(String(isbn)) : null;
+    if (cleanIsbn !== null && !isValidISBN(cleanIsbn)) { errors.push(`Row ${line}: Invalid ISBN (${isbn})`); continue; }
     let cover: string | null = null;
     let downloaded = false;
     const src = cover_image_url || cover_image_path;
@@ -360,10 +362,9 @@ router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: A
     }
     const row: Row = {
       line, title: String(title).trim(), author: String(author).trim(),
-      isbn: isbn ? normalizeIsbn(String(isbn)) : null, description: description || null, cover, downloaded,
+      isbn: cleanIsbn, description: description || null, cover, downloaded,
       categories: typeof categories === 'string' ? categories.split(',').map((c: string) => c.trim()).filter(Boolean) : [],
     };
-    if (row.isbn !== null && !isValidISBN(row.isbn)) { errors.push(`Row ${line}: Invalid ISBN (${isbn})`); continue; }
     rows.push(row);
   }
 
