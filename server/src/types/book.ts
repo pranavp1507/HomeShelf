@@ -10,6 +10,10 @@ export interface Book {
   available: boolean;
   cover_image_path?: string | null;
   description?: string | null;
+  publisher?: string | null;
+  published_year?: number | null;
+  shelf_location?: string | null;
+  notes?: string | null;
   created_at: Date;
 }
 
@@ -18,6 +22,10 @@ export interface BookInput {
   author: string;
   isbn: string;
   description?: string;
+  publisher?: string | null;
+  published_year?: number | null;
+  shelf_location?: string | null;
+  notes?: string | null;
   categoryIds?: number[];
 }
 

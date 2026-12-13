@@ -9,7 +9,7 @@ import { parse } from 'csv-parse/sync';
 import { query, pool } from '../db';
 import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
-import { validateBook, validatePagination, normalizeIsbn, isValidISBN } from '../middleware/validation';
+import { validateBook, normalizeBookMeta, validatePagination, normalizeIsbn, isValidISBN } from '../middleware/validation';
 import { coverUpload, csvUpload, removeCover } from '../utils/fileUpload';
 import { downloadCover } from '../utils/coverDownload';
 import { AuthRequest } from '../types/express';
@@ -49,7 +49,7 @@ router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: R
   let paramIndex = 1;
 
   if (search) {
-    conditions.push(`(LOWER(b.title) LIKE $${paramIndex} OR LOWER(b.author) LIKE $${paramIndex} OR LOWER(b.isbn) LIKE $${paramIndex})`);
+    conditions.push(`(LOWER(b.title) LIKE $${paramIndex} OR LOWER(b.author) LIKE $${paramIndex} OR LOWER(b.isbn) LIKE $${paramIndex} OR LOWER(b.shelf_location) LIKE $${paramIndex})`);
     params.push(`%${String(search).toLowerCase()}%`);
     paramIndex++;
   }
@@ -85,8 +85,8 @@ router.get('/', validatePagination, asyncHandler(async (req: AuthRequest, res: R
   const { rows: countRows } = await query<{ count: string }>(countQuery, params);
   const totalCount = parseInt(countRows[0].count, 10);
 
-  const validSortColumns = ['title', 'author', 'isbn', 'available', 'id'];
-  const finalSortBy = validSortColumns.includes(String(sortBy).toLowerCase()) ? String(sortBy) : 'id';
+  const validSortColumns = ['title', 'author', 'isbn', 'available', 'id', 'created_at'];
+  const finalSortBy = validSortColumns.includes(String(sortBy).toLowerCase()) ? String(sortBy).toLowerCase() : 'id';
   const finalSortOrder = String(sortOrder).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 
   queryText += ` ORDER BY b.${finalSortBy} ${finalSortOrder}`;
@@ -121,6 +121,8 @@ router.post('/lookup', asyncHandler(async (req: AuthRequest, res: Response) => {
     author: '',
     coverUrl: '',
     description: '',
+    publisher: '',
+    published_year: null as number | null,
   };
 
   // 1. Try Open Library
@@ -137,6 +139,9 @@ router.post('/lookup', asyncHandler(async (req: AuthRequest, res: Response) => {
       } else {
         bookData.coverUrl = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
       }
+      bookData.publisher = olData.publishers?.[0]?.name || '';
+      const y = /\d{4}/.exec(olData.publish_date || '');
+      bookData.published_year = y ? Number(y[0]) : null;
     }
   } catch (olErr: any) {
     console.error('Open Library lookup failed:', olErr.message);
@@ -144,7 +149,7 @@ router.post('/lookup', asyncHandler(async (req: AuthRequest, res: Response) => {
 
   // 2. Fallback to Google Books if data is incomplete and key is provided
   const googleApiKey = config.googleBooksApiKey;
-  if ((!bookData.title || !bookData.coverUrl) && googleApiKey) {
+  if ((!bookData.title || !bookData.coverUrl || !bookData.publisher) && googleApiKey) {
     try {
       const googleBooksUrl = `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&key=${googleApiKey}`;
       const googleBooksResponse = await axios.get(googleBooksUrl);
@@ -162,6 +167,13 @@ router.post('/lookup', asyncHandler(async (req: AuthRequest, res: Response) => {
         }
         if (!bookData.description && gbData.volumeInfo.description) {
           bookData.description = gbData.volumeInfo.description;
+        }
+        if (!bookData.publisher && gbData.volumeInfo.publisher) {
+          bookData.publisher = gbData.volumeInfo.publisher;
+        }
+        if (bookData.published_year === null) {
+          const gy = /\d{4}/.exec(gbData.volumeInfo.publishedDate || '');
+          if (gy) bookData.published_year = Number(gy[0]);
         }
       }
     } catch (gbErr: any) {
@@ -185,15 +197,15 @@ router.post('/lookup', asyncHandler(async (req: AuthRequest, res: Response) => {
 
 // Create a new book
 router.post('/', validateBook, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const { title, author, isbn, description, categoryIds } = req.body;
+  const { title, author, isbn, description, categoryIds, publisher, published_year, shelf_location, notes } = req.body;
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
     const { rows } = await client.query<Book>(
-      'INSERT INTO books (title, author, isbn, description) VALUES ($1, $2, $3, $4) RETURNING *',
-      [title, author, isbn || null, description || null]
+      'INSERT INTO books (title, author, isbn, description, publisher, published_year, shelf_location, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
+      [title, author, isbn || null, description || null, publisher ?? null, published_year ?? null, shelf_location ?? null, notes ?? null]
     );
     const newBook = rows[0];
 
@@ -235,9 +247,11 @@ router.put('/:id', validateBook, asyncHandler(async (req: AuthRequest, res: Resp
     const oldCoverPath = oldBookRows[0].cover_image_path;
     const staleCover = oldCoverPath && oldCoverPath !== cover_image_path ? oldCoverPath : null;
 
+    // Metadata columns are only touched when sent (older clients omit them; null/'' clears).
+    const metaCols = (['publisher', 'published_year', 'shelf_location', 'notes'] as const).filter(f => req.body[f] !== undefined);
     const { rows } = await client.query<Book>(
-      'UPDATE books SET title = $1, author = $2, isbn = $3, cover_image_path = $4, description = $5 WHERE id = $6 RETURNING *',
-      [title, author, isbn || null, cover_image_path || null, description || null, id]
+      `UPDATE books SET title = $1, author = $2, isbn = $3, cover_image_path = $4, description = $5${metaCols.map((f, i) => `, ${f} = $${i + 7}`).join('')} WHERE id = $6 RETURNING *`,
+      [title, author, isbn || null, cover_image_path || null, description || null, id, ...metaCols.map(f => req.body[f])]
     );
 
     const updatedBook = rows[0];
@@ -329,7 +343,7 @@ router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: A
   const LOCAL_COVER = /^\/uploads\/[\w.-]+$/;
   const errors: string[] = [];
   type Row = { line: number; title: string; author: string; isbn: string | null; description: string | null;
-               cover: string | null; downloaded: boolean; categories: string[] };
+               meta: ReturnType<typeof normalizeBookMeta>; cover: string | null; downloaded: boolean; categories: string[] };
   const rows: Row[] = [];
 
   // 1. Validate rows and download covers BEFORE opening a transaction.
@@ -339,6 +353,8 @@ router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: A
     if (!title || !author) { errors.push(`Row ${line}: Missing required field (title/author)`); continue; }
     const cleanIsbn = isbn ? normalizeIsbn(String(isbn)) : null;
     if (cleanIsbn !== null && !isValidISBN(cleanIsbn)) { errors.push(`Row ${line}: Invalid ISBN (${isbn})`); continue; }
+    let meta: Row['meta'];
+    try { meta = normalizeBookMeta(record); } catch (err) { errors.push(`Row ${line}: ${(err as Error).message}`); continue; }
     let cover: string | null = null;
     let downloaded = false;
     const src = cover_image_url || cover_image_path;
@@ -350,7 +366,7 @@ router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: A
     }
     const row: Row = {
       line, title: String(title).trim(), author: String(author).trim(),
-      isbn: cleanIsbn, description: description || null, cover, downloaded,
+      isbn: cleanIsbn, description: description || null, meta, cover, downloaded,
       categories: typeof categories === 'string' ? categories.split(',').map((c: string) => c.trim()).filter(Boolean) : [],
     };
     rows.push(row);
@@ -365,9 +381,9 @@ router.post('/bulk-import', csvUpload.single('file'), asyncHandler(async (req: A
       await client.query('SAVEPOINT row');
       try {
         const result = await client.query<{ id: number }>(
-          `INSERT INTO books (title, author, isbn, description, cover_image_path)
-           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (isbn) DO NOTHING RETURNING id`,
-          [r.title, r.author, r.isbn, r.description, r.cover]
+          `INSERT INTO books (title, author, isbn, description, cover_image_path, publisher, published_year, shelf_location, notes)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (isbn) DO NOTHING RETURNING id`,
+          [r.title, r.author, r.isbn, r.description, r.cover, r.meta.publisher ?? null, r.meta.published_year ?? null, r.meta.shelf_location ?? null, r.meta.notes ?? null]
         );
         if (result.rows.length === 0) {
           await client.query('ROLLBACK TO SAVEPOINT row');

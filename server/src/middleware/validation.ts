@@ -52,6 +52,35 @@ export const sanitizeString = (str: any): any => {
   });
 };
 
+const BOOK_META_MAX = { publisher: 255, shelf_location: 100, notes: 5000 } as const;
+
+/**
+ * Validate/sanitize optional book metadata. Returns only the keys present in src
+ * (absent = untouched, null/'' = cleared). Throws AppError(400) on bad values.
+ */
+export const normalizeBookMeta = (src: any): Partial<Record<'publisher' | 'published_year' | 'shelf_location' | 'notes', string | number | null>> => {
+  const out: Record<string, string | number | null> = {};
+  const y = src.published_year;
+  if (y !== undefined) {
+    if (y === null || y === '') {
+      out.published_year = null;
+    } else {
+      const n = typeof y === 'number' || typeof y === 'string' ? Number(y) : NaN;
+      if (!Number.isInteger(n) || n < 0 || n > new Date().getFullYear() + 1) {
+        throw new AppError('published_year must be a valid year', 400);
+      }
+      out.published_year = n;
+    }
+  }
+  for (const f of ['publisher', 'shelf_location', 'notes'] as const) {
+    if (src[f] === undefined) continue;
+    const s: string = src[f] === null ? '' : sanitizeString(String(src[f]));
+    if (s.length > BOOK_META_MAX[f]) throw new AppError(`${f} must be at most ${BOOK_META_MAX[f]} characters`, 400);
+    out[f] = s || null;
+  }
+  return out;
+};
+
 /**
  * Validation middleware for book creation/update
  */
@@ -79,6 +108,12 @@ export const validateBook = (
   // Sanitize inputs
   req.body.title = sanitizeString(title);
   req.body.author = sanitizeString(author);
+
+  try {
+    Object.assign(req.body, normalizeBookMeta(req.body));
+  } catch (err) {
+    return next(err);
+  }
 
   next();
 };
