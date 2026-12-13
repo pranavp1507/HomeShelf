@@ -12,7 +12,10 @@ interface FetchOptions extends RequestInit {
  * is passed through to the caller; it must not end the session.
  */
 export async function apiFetch(url: string, options: FetchOptions = {}): Promise<Response> {
-  const response = await fetch(url, options);
+  // Send the stored token unless the caller set its own Authorization header.
+  const token = localStorage.getItem('token');
+  const headers = { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers };
+  const response = await fetch(url, { ...options, headers });
 
   // 401 Unauthorized - token expired or invalid
   if (response.status === 401) {
