@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { config } from '../config';
-import { BookPlus, BookCheck } from 'lucide-react';
+import { BookPlus, BookCheck, ScanBarcode } from 'lucide-react';
 import { Card, Button, Select, Input } from './ui';
 import { useAuth } from './AuthContext';
 import { apiFetch } from '../utils/api';
+import IsbnScanner, { useScannerSupported } from './IsbnScanner';
 
 interface Book {
   id: number;
@@ -36,6 +37,8 @@ const LoanManager = ({ books, members, onLoanChange, setNotification }: LoanMana
   const [selectedBookToBorrow, setSelectedBookToBorrow] = useState<number | ''>('');
   const [selectedMember, setSelectedMember] = useState<number | ''>('');
   const [dueDate, setDueDate] = useState('');
+  const [scanOpen, setScanOpen] = useState(false);
+  const canScan = useScannerSupported();
   const [selectedBookToReturn, setSelectedBookToReturn] = useState<number | ''>('');
 
   const availableBooks = books.filter(book => book.available);
@@ -70,6 +73,23 @@ const LoanManager = ({ books, members, onLoanChange, setNotification }: LoanMana
       onLoanChange();
     } catch (err: any) {
       setNotification({ open: true, message: err.message, severity: 'error' });
+    }
+  };
+
+  // The books prop is only the current page, so look the scanned ISBN up on the server.
+  const onScanned = async (code: string) => {
+    const isbn = code.replace(/[-\s]/g, '').toUpperCase();
+    try {
+      const response = await apiFetch(`${config.apiUrl}/books?search=${encodeURIComponent(isbn)}&limit=5`);
+      if (!response.ok) throw new Error('Book lookup failed');
+      const data = await response.json();
+      const rows: Book[] = data.data ?? [];
+      const match = rows.find(b => b.isbn === isbn);
+      if (!match) { setNotification({ open: true, message: `No book with ISBN ${isbn}`, severity: 'warning' }); return; }
+      if (!match.available) { setNotification({ open: true, message: `"${match.title}" is already on loan`, severity: 'info' }); return; }
+      setSelectedBookToBorrow(match.id);
+    } catch (err) {
+      setNotification({ open: true, message: err instanceof Error ? err.message : 'Scan failed', severity: 'error' });
     }
   };
 
@@ -134,6 +154,11 @@ const LoanManager = ({ books, members, onLoanChange, setNotification }: LoanMana
         <div className="flex items-center gap-2 mb-4">
           <BookPlus className="h-6 w-6 text-primary" />
           <h2 className="text-xl font-semibold text-text-primary">Borrow Book</h2>
+          {isAdmin && canScan && (
+            <Button type="button" variant="outline" size="sm" className="ml-auto" icon={<ScanBarcode className="h-4 w-4" />} onClick={() => setScanOpen(true)}>
+              Scan to borrow
+            </Button>
+          )}
         </div>
 
         <div className="flex flex-col sm:flex-row gap-4 items-end">
@@ -178,6 +203,8 @@ const LoanManager = ({ books, members, onLoanChange, setNotification }: LoanMana
           </Button>
         </div>
       </Card>
+
+      {isAdmin && <IsbnScanner open={scanOpen} onClose={() => setScanOpen(false)} onDetected={onScanned} />}
 
       {/* Return Book Section */}
       <Card>

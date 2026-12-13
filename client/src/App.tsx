@@ -47,6 +47,10 @@ interface Book {
   cover_image_path?: string;
   description?: string;
   categories?: Category[];
+  publisher?: string | null;
+  published_year?: number | null;
+  shelf_location?: string | null;
+  notes?: string | null;
   created_at?: string;
 }
 
