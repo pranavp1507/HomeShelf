@@ -8,6 +8,8 @@ import { filterXSS } from 'xss';
 import { AuthRequest } from '../types/express';
 import { AppError } from './errorHandler';
 
+export const MIN_PASSWORD_LENGTH = 8;
+
 /**
  * Validate email format
  */
@@ -125,8 +127,8 @@ export const validateUser = (
     return next(new AppError('Username is required and must be at least 3 characters', 400));
   }
 
-  if (req.method === 'POST' && (!password || typeof password !== 'string' || password.length < 6)) {
-    return next(new AppError('Password is required and must be at least 6 characters', 400));
+  if (req.method === 'POST' && (!password || typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH)) {
+    return next(new AppError(`Password is required and must be at least ${MIN_PASSWORD_LENGTH} characters`, 400));
   }
 
   if (role && !['admin', 'member'].includes(role)) {

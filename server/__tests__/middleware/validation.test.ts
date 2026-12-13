@@ -355,17 +355,17 @@ describe('Validation Middleware', () => {
       );
     });
 
-    it('should reject password shorter than 6 characters for POST', () => {
+    it('should reject password shorter than 8 characters for POST', () => {
       mockRequest.body = {
         username: 'testuser',
-        password: '12345',
+        password: '1234567',
       };
 
       validateUser(mockRequest as AuthRequest, mockResponse as Response, nextFunction);
 
       expect(nextFunction).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: expect.stringContaining('at least 6 characters'),
+          message: expect.stringContaining('at least 8 characters'),
           statusCode: 400,
         })
       );

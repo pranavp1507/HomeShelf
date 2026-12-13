@@ -7,7 +7,7 @@ import express, { Response } from 'express';
 import { query } from '../db';
 import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
-import { validateUser } from '../middleware/validation';
+import { validateUser, MIN_PASSWORD_LENGTH } from '../middleware/validation';
 import { AuthRequest } from '../types/express';
 import { UserResponse } from '../types/user';
 
@@ -107,8 +107,8 @@ router.put('/:id/password',
     const { id } = req.params;
     const { password } = req.body;
 
-    if (!password || password.length < 6) {
-      throw new AppError('Password is required and must be at least 6 characters', 400);
+    if (!password || password.length < MIN_PASSWORD_LENGTH) {
+      throw new AppError(`Password is required and must be at least ${MIN_PASSWORD_LENGTH} characters`, 400);
     }
 
     const hashedPassword = await authUtils.hashPassword(password);

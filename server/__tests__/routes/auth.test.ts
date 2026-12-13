@@ -13,7 +13,7 @@ import express from 'express';
 import { newDb, IMemoryDb } from 'pg-mem';
 import authRoutes from '../../src/routes/auth';
 import { errorHandler } from '../../src/middleware/errorHandler';
-import { hashPassword } from '../../src/utils/authUtils';
+import { hashPassword, generateToken, comparePasswords } from '../../src/utils/authUtils';
 
 // Create in-memory database for testing
 let memDb: IMemoryDb;
@@ -251,7 +251,7 @@ describe('Authentication Routes', () => {
         })
         .expect(400);
 
-      expect(response.body.error).toContain('at least 6 characters');
+      expect(response.body.error).toContain('at least 8 characters');
     });
 
     it('should sanitize username input', async () => {
@@ -657,7 +657,7 @@ describe('Authentication Routes', () => {
         })
         .expect(400);
 
-      expect(response.body.error).toContain('at least 6 characters');
+      expect(response.body.error).toContain('at least 8 characters');
     });
 
     it('should not allow token reuse', async () => {
@@ -680,6 +680,43 @@ describe('Authentication Routes', () => {
         .expect(400);
 
       expect(response.body.error).toContain('Invalid or expired reset token');
+    });
+  });
+
+  describe('PUT /api/auth/password', () => {
+    let userId: number;
+    const auth = () => `Bearer ${generateToken({ userId, username: 'bob', role: 'member' })}`;
+    const put = (body: any) => request(app).put('/api/auth/password').set('Authorization', auth()).send(body);
+
+    beforeEach(async () => {
+      await query('DELETE FROM members');
+      await query('DELETE FROM users');
+      const { rows } = await query(
+        'INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id',
+        ['bob', await hashPassword('oldpassword'), 'member']
+      );
+      userId = rows[0].id;
+    });
+
+    it('requires auth', async () => {
+      expect((await request(app).put('/api/auth/password').send({})).status).toBe(401);
+    });
+
+    it('rejects a wrong current password with 400 (not 401: must not log the user out)', async () => {
+      const res = await put({ currentPassword: 'nope', newPassword: 'newpassword1' });
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects a short new password', async () => {
+      const res = await put({ currentPassword: 'oldpassword', newPassword: 'short' });
+      expect(res.status).toBe(400);
+    });
+
+    it('member changes own password', async () => {
+      const res = await put({ currentPassword: 'oldpassword', newPassword: 'newpassword1' });
+      expect(res.status).toBe(200);
+      const { rows } = await query('SELECT password_hash FROM users WHERE id = $1', [userId]);
+      expect(await comparePasswords('newpassword1', rows[0].password_hash)).toBe(true);
     });
   });
 });

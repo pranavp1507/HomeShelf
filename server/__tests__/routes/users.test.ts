@@ -415,16 +415,16 @@ describe('Users Routes', () => {
       expect(response.body.error).toContain('Password');
     });
 
-    it('should reject password shorter than 6 characters', async () => {
+    it('should reject password shorter than 8 characters', async () => {
       const response = await request(app)
         .put('/api/users/3/password')
         .set('Authorization', `Bearer ${admin1Token}`)
         .send({
-          password: '12345'
+          password: '1234567'
         })
         .expect(400);
 
-      expect(response.body.error).toContain('at least 6 characters');
+      expect(response.body.error).toContain('at least 8 characters');
     });
 
     it('should return 404 for nonexistent user', async () => {

@@ -233,7 +233,7 @@ const ResetPassword = () => {
                 error={fieldErrors.password}
                 startIcon={<Lock className="h-5 w-5" />}
                 disabled={loading}
-                helperText="Password must be at least 6 characters"
+                helperText="Password must be at least 8 characters"
               />
 
               <Input
