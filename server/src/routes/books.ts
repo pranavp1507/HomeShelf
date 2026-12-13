@@ -5,14 +5,12 @@
 
 import express, { Response, NextFunction } from 'express';
 import axios from 'axios';
-import fs from 'fs';
-import path from 'path';
 import { parse } from 'csv-parse/sync';
 import { query, pool } from '../db';
 import * as authUtils from '../utils/authUtils';
 import { asyncHandler, AppError } from '../middleware/errorHandler';
 import { validateBook, validatePagination, normalizeIsbn, isValidISBN } from '../middleware/validation';
-import { coverUpload, csvUpload, uploadsDir, removeCover } from '../utils/fileUpload';
+import { coverUpload, csvUpload, removeCover } from '../utils/fileUpload';
 import { downloadCover } from '../utils/coverDownload';
 import { AuthRequest } from '../types/express';
 import { Book, BookWithCategories, BookQueryParams } from '../types/book';
@@ -235,6 +233,7 @@ router.put('/:id', validateBook, asyncHandler(async (req: AuthRequest, res: Resp
     }
 
     const oldCoverPath = oldBookRows[0].cover_image_path;
+    const staleCover = oldCoverPath && oldCoverPath !== cover_image_path ? oldCoverPath : null;
 
     const { rows } = await client.query<Book>(
       'UPDATE books SET title = $1, author = $2, isbn = $3, cover_image_path = $4, description = $5 WHERE id = $6 RETURNING *',
@@ -242,15 +241,6 @@ router.put('/:id', validateBook, asyncHandler(async (req: AuthRequest, res: Resp
     );
 
     const updatedBook = rows[0];
-
-    // Delete old cover image file if it was removed or changed
-    if (oldCoverPath && oldCoverPath !== cover_image_path) {
-      const filePath = path.join(uploadsDir, path.basename(oldCoverPath));
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-        console.log(`Deleted old cover image: ${filePath}`);
-      }
-    }
 
     // Update categories
     await client.query('DELETE FROM book_categories WHERE book_id = $1', [id]);
@@ -265,6 +255,7 @@ router.put('/:id', validateBook, asyncHandler(async (req: AuthRequest, res: Resp
     }
 
     await client.query('COMMIT');
+    removeCover(staleCover);
     res.json(updatedBook);
   } catch (err) {
     await client.query('ROLLBACK');
@@ -296,14 +287,7 @@ router.delete('/:id', asyncHandler(async (req: AuthRequest, res: Response) => {
     throw new AppError('Book not found', 404);
   }
 
-  // Delete the cover image file if it exists
-  if (bookRows[0].cover_image_path) {
-    const filePath = path.join(uploadsDir, path.basename(bookRows[0].cover_image_path));
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      console.log(`Deleted cover image: ${filePath}`);
-    }
-  }
+  removeCover(bookRows[0].cover_image_path);
 
   res.status(204).send();
 }));
@@ -443,10 +427,7 @@ router.post('/:id/cover',
 
     if (oldBookRows.length === 0) {
       // Delete the newly uploaded file since book doesn't exist
-      const uploadedFilePath = path.join(uploadsDir, req.file.filename);
-      if (fs.existsSync(uploadedFilePath)) {
-        fs.unlinkSync(uploadedFilePath);
-      }
+      removeCover(req.file.filename);
       throw new AppError('Book not found', 404);
     }
 
@@ -458,14 +439,7 @@ router.post('/:id/cover',
       [cover_image_path, id]
     );
 
-    // Delete old cover image file if it exists
-    if (oldCoverPath) {
-      const filePath = path.join(uploadsDir, path.basename(oldCoverPath));
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-        console.log(`Deleted old cover image: ${filePath}`);
-      }
-    }
+    removeCover(oldCoverPath);
 
     res.json(rows[0]);
   })
@@ -505,18 +479,8 @@ router.post('/bulk-delete', authUtils.checkAdmin, asyncHandler(async (req: AuthR
       [bookIds]
     );
 
-    // Delete cover image files
-    for (const book of books) {
-      if (book.cover_image_path) {
-        const filePath = path.join(uploadsDir, path.basename(book.cover_image_path));
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-          console.log(`Deleted cover image: ${filePath}`);
-        }
-      }
-    }
-
     await client.query('COMMIT');
+    books.forEach(b => removeCover(b.cover_image_path));
     res.json({
       message: `Successfully deleted ${rowCount} books`,
       deletedCount: rowCount

@@ -30,6 +30,7 @@ jest.mock('../../src/utils/logger', () => ({
 
 // Mock config module with dynamic nodeEnv
 jest.mock('../../src/config', () => ({
+  __esModule: true,
   default: {
     get nodeEnv() {
       return process.env.NODE_ENV || 'test';
@@ -339,6 +340,52 @@ describe('Error Handler Middleware', () => {
           error: expect.any(String),
         })
       );
+    });
+  });
+
+  describe('errorHandler: 22P02 and production masking', () => {
+    const mockReq = () => ({ id: 'r', method: 'GET', path: '/x', originalUrl: '/x' }) as any;
+    const mockRes = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn() }) as any;
+
+    beforeEach(() => {
+      jest.spyOn(console, 'error').mockImplementation();
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('maps 22P02 to 400 Invalid parameter', () => {
+      const err: any = Object.assign(new Error('invalid input syntax for type integer: "abc"'), { code: '22P02' });
+      const res = mockRes();
+      errorHandler(err, mockReq(), res, jest.fn());
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Invalid parameter' }));
+    });
+
+    it('masks 500 messages in production', () => {
+      const prev = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        const res = mockRes();
+        errorHandler(new Error('secret db detail'), mockReq(), res, jest.fn());
+        expect(res.status).toHaveBeenCalledWith(500);
+        expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Internal Server Error' }));
+      } finally {
+        process.env.NODE_ENV = prev;
+      }
+    });
+
+    it('keeps 4xx messages in production', () => {
+      const prev = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        const res = mockRes();
+        errorHandler(new AppError('Book not found', 404), mockReq(), res, jest.fn());
+        expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Book not found' }));
+      } finally {
+        process.env.NODE_ENV = prev;
+      }
     });
   });
 

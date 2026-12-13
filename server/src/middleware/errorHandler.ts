@@ -77,6 +77,11 @@ export const errorHandler = (
     error = new AppError('Required field is missing', 400);
   }
 
+  // PostgreSQL invalid text representation (e.g. non-numeric id)
+  if ('code' in err && err.code === '22P02') {
+    error = new AppError('Invalid parameter', 400);
+  }
+
   // Mongoose/MongoDB-like CastError (kept for compatibility if needed)
   if (err.name === 'CastError') {
     error = new AppError('Resource not found', 404);
@@ -87,9 +92,10 @@ export const errorHandler = (
   logger.error(requestId, `${req.method} ${req.path} - ${error.message}`, err);
 
   // Send error response with request ID
+  const message = error.statusCode >= 500 && config.nodeEnv === 'production' ? 'Internal Server Error' : error.message;
   res.status(error.statusCode).json({
     success: false,
-    error: error.message,
+    error: message,
     requestId,
     ...(config.nodeEnv === 'development' && { stack: err.stack })
   });

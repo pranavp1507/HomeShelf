@@ -56,7 +56,8 @@ jest.mock('../../src/utils/fileUpload', () => ({
   csvUpload: {
     single: () => (req: any, res: any, next: any) => next()
   },
-  uploadsDir: '/tmp/uploads'
+  uploadsDir: '/tmp/uploads',
+  removeCover: jest.fn()
 }));
 
 // Mock external APIs for ISBN lookup
